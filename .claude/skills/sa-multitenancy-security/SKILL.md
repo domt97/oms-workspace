@@ -22,7 +22,7 @@ user-invocable: false
 5. **Trust boundary (until auth is built)**: assume the caller is trusted, but design so it can be added without changing use cases:
    - `MerchantId` flows in the command object;
    - controllers take it from the path;
-   - later, a filter will check the path merchant against the token claim.
+   - with identity (ADR 0008), each store-scoped use case checks the signed-in user's membership for the path merchant and store; tokens carry no merchant claim.
    - Do not add new endpoints without a merchant.
 6. **Internal endpoints** must be reachable only inside the network: a different port, network policy or gateway rule, plus service authentication when deployed. `@Hidden` is documentation, not protection.
 7. **Secrets**:

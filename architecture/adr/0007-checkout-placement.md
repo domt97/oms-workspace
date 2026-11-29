@@ -1,6 +1,6 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
-Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below). Built in order-service: intake (pre-reserve
+Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below) and 2026-11-29 (D1 gate, ADR 0008). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
 the store's accept/reject with its deadline job. Not built: cart-service, `by-key/expire`, cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..06, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
@@ -111,7 +111,8 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
-  cancel, delivery quotes, `by-key/expire` and cart-service are built (D1).
+  cancel, delivery quotes, `by-key/expire`, cart-service and ADR 0008's rollout up to its step 10 (store staff
+  sign-in, scoped inventory paths) are built (D1).
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
 
