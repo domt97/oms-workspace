@@ -1,11 +1,11 @@
 # Flow: Checkout placement (cart → order → stock)
 
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
-answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout and runs the stock saga to
-`CONFIRMED`. Not built: cart-service, `by-key/expire`, delivery quotes (the
-fee stays null, D2), auto-accept and accept/reject, cancel.
-Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04, BR-ORD-01..05, 08, 10, 14..16, BR-MER-05,
-BR-STO-04/05/07, BR-PRC-01/03, BR-FUL-03.
+answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
+`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Not built: cart-service,
+`by-key/expire`, delivery quotes (the fee stays null, D2), cancel.
+Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04, BR-ORD-01..05, 08, 09, 10,
+14..17, BR-MER-05, BR-STO-04/05/07/08, BR-PRC-01/03, BR-FUL-03.
 
 ## Happy path
 
@@ -27,8 +27,31 @@ sequenceDiagram
     O->>O: tx (on the last one): every order PLACED, order numbers; outbox ConfirmStockReservation × N + CheckoutPlaced
     O-->>K: CheckoutPlaced → cart CHECKED_OUT
     I-->>O: StockReservationConfirmed → the store sees the order (BR-ORD-16)
-    O->>O: auto-accept, or staff accept / reject within 5 minutes (BR-STO-05, BR-ORD-08)
+    alt auto-accept (copied at placement)
+        O->>O: same tx: order ACCEPTED (actor SYSTEM)
+    else staff decide
+        O->>O: same tx: accept_due_at = now + 5 min (BR-ORD-08)
+        W->>O: Seller Centre: list, then POST accept or reject {reason}
+        O->>O: tx: lock the order (merchant, store); ACCEPTED, or REJECTED + slot back + outbox ReleaseStockReservation (restock)
+        I-->>O: StockReservationReleased (after a reject)
+    end
 ```
+
+## Store accept and reject
+
+| Case | order-service | To inventory |
+|---|---|---|
+| Stock confirmed, auto-accept | `ACCEPTED` in the confirm reply's transaction | nothing |
+| Stock confirmed, no auto-accept | `PLACED`, deadline = confirmed + 5 min; the store's list shows it | nothing |
+| Staff accept before the deadline | `ACCEPTED`, ready time = accepted + preparation time | nothing |
+| Staff reject (also after the deadline, until the job ran) | `REJECTED` with the code, slot back | `ReleaseStockReservation{restock: true, reason: STORE_REJECTED}` |
+| Deadline passed (job, every 10 s) | `REJECTED` (`ACCEPT_TIMEOUT`, actor `SYSTEM`), slot back | `ReleaseStockReservation{restock: true, reason: ACCEPT_TIMEOUT}` |
+| Same decision again | nothing (answered as done) | nothing |
+| Accept after the deadline or after a reject; reject after an accept | nothing (409) | nothing |
+
+The store sees an order only after its stock was confirmed: an order still `CONFIRM_SENT`, cancelled for
+`STOCK_NOT_CONFIRMED` or rejected with its checkout is in no list and answers 404. Accept and the job never both apply
+(opposite deadline conditions, the same row lock). No event tells the customer yet (Q-C).
 
 ## One outcome per checkout key
 
@@ -74,6 +97,7 @@ stateDiagram-v2
     RESERVED --> RELEASE_SENT: another store refused, or the reserve deadline (checkout rejected)
     CONFIRM_SENT --> CONFIRMED: StockReservationConfirmed
     CONFIRM_SENT --> RELEASE_SENT: StockReservationConfirmationFailed (order CANCELLED)
+    CONFIRMED --> RELEASE_SENT: store reject or accept deadline (order REJECTED)
     RELEASE_SENT --> RELEASED: StockReservationReleased
 ```
 
@@ -83,8 +107,10 @@ stateDiagram-v2
   DLT and writes nothing.
 - Entering `CONFIRM_SENT` or `RELEASE_SENT` sets the re-send due time (now + 150 s, attempts 0; a CHECK makes it
   required); `CONFIRMED` and `RELEASED` clear it.
-- Two jobs, every 10 s after the previous run, `SELECT … FOR UPDATE SKIP LOCKED` so instances split the rows: the
-  **reserve timeout** (one PENDING checkout per transaction, ≤ 50 per run) and the **re-send** (≤ 50 open Confirm or
-  Release per batch). A row that fails is skipped for the run and tried again later; such a checkout stays `PENDING`
-  until fixed and shows on the oldest-PENDING metric.
-- Locks, in every transaction: `checkouts` → `orders` (id order) → `store_day_counters` (store id order).
+- Three jobs, every 10 s after the previous run, `SELECT … FOR UPDATE SKIP LOCKED` so instances split the rows: the
+  **reserve timeout** (one PENDING checkout per transaction, ≤ 50 per run), the **re-send** (≤ 50 open Confirm or
+  Release per batch) and the **accept deadline** (one overdue order per transaction, ≤ 50 per run, no startup wait). A
+  row that fails is skipped for the run and tried again later; such a checkout stays `PENDING` until fixed and shows on
+  the oldest-PENDING metric, such an order stays waiting and shows on the oldest-overdue metric.
+- Locks, in every transaction: `checkouts` → `orders` (id order) → `store_day_counters` (store id order). A store
+  decision takes one order row and at most one counter, never the checkout.

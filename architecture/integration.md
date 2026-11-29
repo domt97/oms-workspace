@@ -28,7 +28,7 @@ validate it (oms-core `MdcPropagation.restore`). It is not part of the payload s
 | `CheckoutPlaced` / `CheckoutRejected` | order-service, outbox (connector `order-outbox-cdc`) | same, key `cartId` | cart-service | `causationId, cartId, cartVersion, checkoutId, orders[]` / `reasons[{storeId?, sku?, code}]` | **Published**: `CheckoutRejected` for pre-reserve rejections, STALE, CONTENT_MISMATCH, a daily cap and a refused or timed-out reserve (all reasons at once, D3); `CheckoutPlaced` when every order is reserved, `causationId` = the stored command's (a copy of the command gets it again with its own). Stored and re-sent the same to every copy |
 | `ReserveStock` *(command)* | order-service, outbox, in the placement transaction | Outbox → Debezium → Kafka, key `orderId` | inventory-service (group `inventory-reserve-stock`) | `merchantId, storeId, orderId, lines[1..100]{orderItemId, productId, sku, quantity}`. Schema: `contracts/events/ReserveStock.schema.json` | **Built** both sides: producer order-service (one per order, new `orderItemId`s), consumer `ReserveStockConsumer` (ADR 0006) |
 | `ConfirmStockReservation` *(command)* | order-service, at `PLACED`; re-sent from 150 s, doubling to 10 min, until a reply | same | inventory-service (group `inventory-confirm-stock-reservation`) | `merchantId, storeId, orderId` | **Built** both sides (`ConfirmStockReservationConsumer`) |
-| `ReleaseStockReservation` *(command)* | order-service, on reject / reserve timeout / confirmation failure (later: cancel); re-sent like the confirm | same | inventory-service (group `inventory-release-stock-reservation`) | `merchantId, storeId, orderId, restock, reason` (`CHECKOUT_REJECTED`, `RESERVE_TIMEOUT`, `STOCK_NOT_CONFIRMED`, restock true) | **Built** both sides (`ReleaseStockReservationConsumer`) |
+| `ReleaseStockReservation` *(command)* | order-service, on checkout reject / reserve timeout / confirmation failure / store reject / accept deadline (later: cancel); re-sent like the confirm | same | inventory-service (group `inventory-release-stock-reservation`) | `merchantId, storeId, orderId, restock, reason` (`CHECKOUT_REJECTED`, `RESERVE_TIMEOUT`, `STOCK_NOT_CONFIRMED`, `STORE_REJECTED`, `ACCEPT_TIMEOUT`; restock true for all of them, BR-ORD-09) | **Built** both sides (`ReleaseStockReservationConsumer`) |
 | `StockReserved` | inventory-service outbox (`StockReplyFactory`; connector `inventory-outbox-cdc`) | Outbox → Debezium → Kafka, key `orderId` | order-service (group `order-stock-reserved`) | `causationId, expiresAt, lines[{orderItemId, sku, quantity, expiresAt}]` | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service `StockReplyConsumers` |
 | `StockReservationRejected` | inventory-service | same | order-service (group `order-stock-reservation-rejected`) | `orderReason?` (`ORDER_CLOSED`, `STALE_COMMAND`), `lines[{orderItemId, sku, reason}]`, no stock counts | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service |
 | `StockReservationConfirmed` / `StockReservationConfirmationFailed` | inventory-service | same | order-service (groups `order-stock-reservation-confirmed`, `order-stock-reservation-confirmation-failed`) | `lines[{orderItemId, status}]`; failure `reason` (`UNKNOWN_ORDER`, `ORDER_CLOSED`, `NOT_RESERVED`) | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service |
@@ -76,6 +76,19 @@ Everything else is under the prefix `/v1/store/merchants/{merchantId}`:
 | POST | `/v1/inventory/inventories/{inventoryId}` (adjust stock; the hold types `RESERVE`, `RESERVE_RELEASE`, `RESERVE_EXPIRE` are refused with 400, BR-INV-05; oms-web offers only the on-hand types) | Public |
 | GET | `/v1/inventory/inventories/{inventoryId}`, `/v1/inventory/inventories/products/{productId}` | Public |
 | GET | `/v1/inventory/inventories/stock-movements/{inventoryId}` | Public |
+
+## REST — order-service (`:8068`, prefix `/v1/order/merchants/{merchantId}/stores/{storeId}/orders`)
+
+The store's orders (BR-ORD-08, BR-ORD-17). Public, no authentication yet (open question 72). Only orders whose stock was
+confirmed (BR-ORD-16); no customer or delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API
+(order-service `CLAUDE.md`).
+
+| Method | Path | Answers |
+|--------|------|---------|
+| GET | `?status=PLACED\|ACCEPTED\|REJECTED&pageSize=1..50&after=` | `{items, nextCursor, serverTime}`; PLACED by deadline, decided latest first; an opaque cursor; a merchant and store that do not belong together → empty list |
+| GET | `/{orderId}` | the order; 404 if not visible |
+| POST | `/{orderId}/accept` | 200 (also when already accepted); 404; 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_REJECTED`, `ORDER_NOT_ACCEPTABLE`; 503 `ORDER_BUSY` + `Retry-After` |
+| POST | `/{orderId}/reject` `{reason}` | 200 (also when already rejected, the first code kept); 400 unknown code; 404; 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_ACCEPTED`, `ORDER_NOT_REJECTABLE`; 503 |
 
 ## Planned synchronous calls (Cart + Order MVP, ADR 0007)
 
