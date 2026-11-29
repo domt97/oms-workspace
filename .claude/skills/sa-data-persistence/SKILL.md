@@ -12,6 +12,7 @@ user-invocable: false
    - rename = add new + dual-write + switch reads + drop old later; never rename in place;
    - adding a unique constraint on existing data: first check/clean duplicates in the migration or a prior step, or the deploy fails.
    - large-table indexes: `CREATE INDEX CONCURRENTLY` must run outside a transaction (Flyway script config `executeInTransaction=false`).
+   - table locks: `lock_timeout` bounds the migration's own wait, not the queue behind it. While it waits for or holds ACCESS EXCLUSIVE, every statement on the table waits, plain SELECTs included (row-lock options such as `SKIP LOCKED` do not help). `NOT VALID` + `VALIDATE` shortens the lock only in separate migrations (Flyway: one transaction each). Say what callers see during that window.
 3. **Constraints are the last line of defence**, not the application check. Uniqueness and FK-like rules that matter for correctness get a DB constraint.
 4. **Writes that can overlap use a conditional UPDATE**, not load-modify-save. The forms, lock order and what `0 rows` means: `sa-concurrency-consistency` rules 2–3.
 5. **In PostgreSQL a failed statement aborts the whole transaction.** You cannot `catch` a duplicate-key exception and keep writing in the same transaction. Avoid the error (check first / `ON CONFLICT DO NOTHING`) or let it propagate and retry in a new transaction.
