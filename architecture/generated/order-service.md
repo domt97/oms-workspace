@@ -6,7 +6,10 @@
 
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
-| – | – | – | – |
+| public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | `StoreOrderController#list` |
+| public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | `StoreOrderController#get` |
+| public | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | `StoreOrderController#accept` |
+| public | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/reject` | `StoreOrderController#reject` |
 
 ## Consumed (listeners)
 
@@ -29,7 +32,7 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V3__orders.sql`)
+## Database tables (latest migration: `V5__order_acceptance_checks.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `order_lines` (created in V3__orders.sql)
@@ -46,9 +49,14 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 
 ## Use cases (inbound ports)
 
+- `AcceptOrderUseCase`
 - `ExpireDueReservesUseCase`
+- `GetStoreOrderUseCase`
 - `HandleStockReplyUseCase`
+- `ListStoreOrdersUseCase`
 - `PlaceCheckoutUseCase`
+- `RejectOrderUseCase`
+- `RejectOverdueOrdersUseCase`
 - `ResendStockCommandsUseCase`
 
 ## Outbound clients (ports to other services)

@@ -732,7 +732,7 @@
       }
     ],
     "migrations": {
-      "latest": "V3__orders.sql",
+      "latest": "V5__order_acceptance_checks.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",
@@ -796,11 +796,49 @@
       }
     ],
     "published_without_contract": [],
-    "rest": [],
+    "rest": [
+      {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
+        "handler": "StoreOrderController#list",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders",
+        "visibility": "public"
+      },
+      {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
+        "handler": "StoreOrderController#get",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}",
+        "visibility": "public"
+      },
+      {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
+        "handler": "StoreOrderController#accept",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept",
+        "visibility": "public"
+      },
+      {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
+        "handler": "StoreOrderController#reject",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/reject",
+        "visibility": "public"
+      }
+    ],
     "use_cases": [
+      "AcceptOrderUseCase",
       "ExpireDueReservesUseCase",
+      "GetStoreOrderUseCase",
       "HandleStockReplyUseCase",
+      "ListStoreOrdersUseCase",
       "PlaceCheckoutUseCase",
+      "RejectOrderUseCase",
+      "RejectOverdueOrdersUseCase",
       "ResendStockCommandsUseCase"
     ]
   },
