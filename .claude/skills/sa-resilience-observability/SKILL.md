@@ -33,6 +33,7 @@ user-invocable: false
    - per endpoint: latency and error rate;
    - business counters (reservations created, expired, oversell attempts rejected).
    - Every metric that indicates a stuck flow has an alert.
+   - A job's off switch stops the work, never its backlog metric: keep the job's bean, read the backlog gauge, then check the switch and return without working. A conditional bean would remove the gauge and silence its alert.
 10. **Outbox health**, by outbox kind: an outbox that **keeps** rows — alert on rows older than N minutes that are not yet published; a **delete-after-insert** outbox (both services today, `references/current-state.md`) is always empty — alert on replication slot lag (WAL kept) and connector task status instead. Both: alert on connector status. Slot lag is a health signal only while the connector's heartbeat works, and task `RUNNING` does not prove the heartbeat: also alert on the age of the last heartbeat (`max(beat_at)`).
 
 ## Checklist

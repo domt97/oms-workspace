@@ -142,7 +142,7 @@ PR body template:
 - plan-reviewer: <verdict of the last round>, <n> rounds; open Must fix: <none | list> — or "review waived by the user"
 ```
 
-After opening the PR, check its CI: `gh pr checks <pr-number> --repo domt97/<repo> --watch`
+After opening the PR, check its CI: `gh pr checks <pr-number> --repo domt97/<repo> --watch -i 30`
 (or `gh api 'repos/domt97/<repo>/actions/runs?branch=<branch>'`). A failing run: read the log (`gh run view <id> --log-failed`),
 fix on the same branch, re-run step 4 (tests) and step 5 (review), then go back to step 7: show the diff and **ask before
 committing and pushing** the fix.
