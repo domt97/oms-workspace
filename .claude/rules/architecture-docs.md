@@ -17,3 +17,5 @@ paths:
   check reads that line) and a row in `integration.md`.
 - **Business rules** are decided by the user only. Do not add a rule or change a status (✅ 🟢 🟡 ❓) on your own.
 - **`open-questions.md` holds open items only.** When one is resolved, delete it.
+- **`architecture/plans/` holds working plans** for a decided rollout still in progress. ADRs, business rules and
+  contracts win over a plan; update a plan when a step changes it, and delete it when its last step ships.

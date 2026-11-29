@@ -68,7 +68,8 @@ placement already rejects a suspended merchant (BR-MER-05), and what a suspended
 question 32). BR-ORD-08 keeps no grace period: an IdP outage longer than the window rejects waiting orders, as after any outage.
 
 ## Rollout
-Each step ships only when the one before is merged:
+Each step ships only when the one before is merged. The per-step plan (role matrix, race and failure tables, files per
+repo): `architecture/plans/store-staff-auth.md`.
 1. Workspace: this ADR, the event contract and its planned row in `integration.md`, the business rules, the D1 gate in
    ADR 0007.
 2. development: Keycloak (realm export with the `oms-gateway`, `oms-admin`, `order-service` and `ops` clients) and the
