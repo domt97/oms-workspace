@@ -1,8 +1,9 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
 Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below). Built in order-service: intake (pre-reserve
-checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send. Not built: cart-service, `by-key/expire`, accept/reject, cancel,
-delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..06, BR-ORD-01..16, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
+checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
+the store's accept/reject with its deadline job. Not built: cart-service, `by-key/expire`, cancel,
+delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..06, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
 ## Context
@@ -110,9 +111,27 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
-  acceptance and cancel, delivery quotes, `by-key/expire` and cart-service are built (D1).
+  cancel, delivery quotes, `by-key/expire` and cart-service are built (D1), and until order-service `V4` runs on every
+  instance.
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
+
+**Store accept and reject (built; decisions Q-A..Q-H in `business-rules.md`).**
+- *Start:* the confirm reply starts the store's part (BR-ORD-16): with auto-accept (copied onto the order at placement,
+  Q-D) the order goes `ACCEPTED` in the same step; otherwise it waits with `accept_due_at` = confirmed + 5 minutes.
+  Accept sends nothing to inventory: the stock was confirmed at placement.
+- *Decisions:* staff accept (only while `accept_due_at > now`) or reject with a fixed code (BR-ORD-17). A reject, by
+  staff or by the deadline job (`ACCEPT_TIMEOUT`), is one guarded change to `REJECTED`, its slot given back and a
+  Release with `restock = true` (BR-ORD-09, Q-H) in one transaction; the confirm/release re-send repeats the Release.
+  Accept and the job never both apply: they need opposite deadline conditions and both hold the order's row lock.
+- *Lock order:* a store decision locks one order row, then at most one counter, and never the checkout; the reply
+  handlers lock checkout → orders → counters, so no cycle forms. A checkout has at most one order per store, so a
+  transaction touches at most one (store, local day) per store and `store_id` order alone orders its counters.
+- *Deadline job:* one order per transaction, SKIP LOCKED, **no startup grace** (Q-G): an order whose confirm reply is
+  still queued is `CONFIRM_SENT`, which the job does not read. A failing order is retried on the next run and not
+  deferred, since moving its deadline would reopen the window.
+- *Not yet:* no `OrderAccepted` / `OrderRejected` event until a consumer needs one (Q-C); cancel (Q-A) must set
+  `decided_at` itself, because the order update keeps a stored value when none is passed.
 
 **Timeouts are database rows.** Reserve, confirm, accept (5 minutes, BR-ORD-08), booking retries and checkout expiry
 are due-time columns read by `@Scheduled` jobs with `SELECT … FOR UPDATE SKIP LOCKED LIMIT n` and a guarded `UPDATE …
