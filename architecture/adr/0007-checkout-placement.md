@@ -111,8 +111,7 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
-  cancel, delivery quotes, `by-key/expire` and cart-service are built (D1), and until order-service `V4` runs on every
-  instance.
+  cancel, delivery quotes, `by-key/expire` and cart-service are built (D1).
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
 
