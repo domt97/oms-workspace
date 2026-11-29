@@ -19,7 +19,8 @@ carry members/roles, commission and payouts. The DynamoDB design had these probl
 - stores-service owns the `Merchant` aggregate:
   - table `merchants` (`code` letters and digits only, unique and case-insensitive, `name`, `status` `ACTIVE`/`SUSPENDED`);
   - foreign key `stores.merchant_id → merchants.id`.
-- Sellers register themselves: `POST /v1/store/merchants`, public, ACTIVE immediately (BR-MER-04..06).
+- Sellers register themselves: `POST /v1/store/merchants`, public today (sign-in required by ADR 0008), ACTIVE
+  immediately (BR-MER-04..06).
 - Creating a store takes the merchant from the path (`/v1/store/merchants/{merchantId}/stores`), no longer from the body.
 - inventory-service does not look merchants up. It stores the `merchant_id` received with `ProductCreated`, and
   `Inventory.validateMerchantAndStore` checks requests against it.
@@ -33,6 +34,6 @@ carry members/roles, commission and payouts. The DynamoDB design had these probl
 - Merchant integrity is enforced by the database (FK, unique code). Merchant checks are a local primary-key lookup.
 - Other services know only `merchant_id`. When merchant status must be enforced there (Q35), stores-service will
   publish `MerchantStatusChanged` and consumers keep a local copy (open question 32).
-- Merchant members (OWNER/MANAGER/STAFF) and the owner link come with identity (BR-MER-07, Q36). A market level
+- Merchant members (OWNER/MANAGER/STAFF) and the owner link come with identity (BR-MER-07, BR-MER-08, ADR 0008). A market level
   above merchants can be added later without changing merchants (`vision.md`, growth path).
 - A breaking API change for create-store (`merchantId` removed from the body), acceptable because there are no clients yet.

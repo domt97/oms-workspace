@@ -14,7 +14,7 @@ user-invocable: false
 2. **Public vs internal**:
    - Anything only another service calls goes under `/internal/v1/<service>/...`, `@Hidden`, and is never exposed by a future gateway.
    - A cross-service state change that must happen together with a local commit goes through the outbox (workspace rule 2); commands such as reserving stock are Kafka messages (ADR 0006; `sa-messaging-events` rule 2). A synchronous call is for reads that need a fresh answer, or for a write that is idempotent, retried by the caller and safe to lose (e.g. `checkouts/by-key/expire`, ADR 0007).
-3. **Merchant in every public path** (or a verified token claim later). Every lookup is scoped by merchant, not by id alone (see `sa-multitenancy-security`).
+3. **Merchant in every public path**; the caller's right to it comes from membership, not a token claim (ADR 0008). Every lookup is scoped by merchant, not by id alone (see `sa-multitenancy-security`).
 4. **Validate at the edge**:
    - `@Valid` on every body, with constraints on every field;
    - bounds on query params (`@Max` page size, an allow-list for `sortBy`);
