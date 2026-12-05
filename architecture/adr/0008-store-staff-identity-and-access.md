@@ -18,6 +18,10 @@ Alternatives considered:
   authorization to one IdP.
 - **A synchronous membership check against stores-service on each call:** simplest to keep fresh, but if stores-service
   is down, staff cannot accept an order inside its 5-minute window (BR-ORD-08). Rejected.
+- **AWS Cognito as the identity provider:** nothing to run ourselves. Rejected: neither our pinned community
+  LocalStack image nor its free Hobby plan has Cognito (paid plans only), so local sign-in would differ from
+  production; password hashes cannot be exported, so leaving later forces password resets; it is priced per monthly
+  active user. Keycloak's cost is running it highly available ourselves (open question 75).
 - **Tokens in the browser** (SPA holding access tokens): exposes tokens to JavaScript. oms-web's own architecture already
   prefers an httpOnly session cookie through a gateway. Rejected.
 

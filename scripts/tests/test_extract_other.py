@@ -119,6 +119,11 @@ class DevelopmentTest(unittest.TestCase):
     image: localstack/localstack:3.8.1
     ports:
       - '4566-4597:4566-4597'
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    ports:
+      - "127.0.0.1:8180:8080"
+      - 0.0.0.0:9000:9000
 volumes:
   kafka_data:
 """
@@ -127,7 +132,10 @@ volumes:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "development"
             write(repo, "docker/docker-compose.yml", self.COMPOSE)
-            write(repo, "docker/kafka/create-topics.sh", "TOPICS=(\n  # replies\n  StockReserved StockReservationRejected\n  ReserveStock  # command\n)\nfoo\n")
+            write(repo, "docker/kafka/create-topics.sh", "TOPICS=(\n  # replies\n  StockReserved StockReservationRejected\n  ReserveStock  # command\n)\nfoo\n"
+                  "ensure_topic() {\n  local topic=$1\n}\nfor t in \"${TOPICS[@]}\"; do ensure_topic \"$t\" 6 x=1; done\n"
+                  "ensure_topic MerchantMemberChanged \"$PARTITIONS\" cleanup.policy=compact \\\n  || failed=1\n"
+                  "ensure_topic ReserveStock 6 retention.ms=1\n")
             write(repo, "docker/kafka-connect/connectors/postgres-cdc.json", '{"database.dbname": "store", "slot.name": "s1", "publication.name": "p1"}')
             write(repo, "docker/kafka-connect/connectors/broken.json", "{not json")
             write(repo, "docker/infra/local/main.tf", 'resource "aws_sqs_queue" "q" {\n}\nresource "aws_s3_bucket" "b" {\n}\n')
@@ -136,8 +144,9 @@ volumes:
             ("kafka", "confluentinc/cp-kafka:7.3.0", ["9092", "9997"]),
             ("kafka-connect", None, ["9084"]),
             ("localstack", "localstack/localstack:3.8.1", ["4566-4597"]),
+            ("keycloak", "quay.io/keycloak/keycloak:26.8.2", ["8180 (127.0.0.1 only)", "9000"]),
         ])
-        self.assertEqual(facts["topics"], ["ReserveStock", "StockReservationRejected", "StockReserved"])
+        self.assertEqual(sorted(facts["topics"]), ["MerchantMemberChanged", "ReserveStock", "StockReservationRejected", "StockReserved"])
         self.assertEqual(facts["connectors"], [
             {"name": "broken", "database": None, "slot": None, "publication": None},
             {"name": "postgres-cdc", "database": "store", "slot": "s1", "publication": "p1"},

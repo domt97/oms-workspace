@@ -212,9 +212,11 @@ def compose_services(text: str) -> list[dict]:
         image = re.match(r"^    image:\s*(\S+)", line)
         if image:
             current["image"] = image.group(1)
-        port = re.match(r"^      - [\"']?(\d+(?:-\d+)?):\d+(?:-\d+)?[\"']?\s*$", line)
+        # "8080:80", "127.0.0.1:8180:8080" (shown as "8180 (127.0.0.1 only)"), ranges "4566-4597:4566-4597".
+        port = re.match(r"^      - [\"']?(?:(\d+\.\d+\.\d+\.\d+):)?(\d+(?:-\d+)?):\d+(?:-\d+)?[\"']?\s*$", line)
         if port:
-            current["ports"].append(port.group(1))
+            ip = port.group(1) if port.group(1) not in (None, "0.0.0.0") else None
+            current["ports"].append(port.group(2) + (f" ({ip} only)" if ip else ""))
     return services
 
 
@@ -224,10 +226,13 @@ def extract_development(repo: Path) -> dict:
     topics: list[str] = []
     script = repo / "docker/kafka/create-topics.sh"
     if script.is_file():
-        m = re.search(r"^TOPICS=\((.*?)^\)", script.read_text(encoding="utf-8"), re.S | re.M)
+        text = script.read_text(encoding="utf-8")
+        m = re.search(r"^TOPICS=\((.*?)^\)", text, re.S | re.M)
         if m:
             for line in m.group(1).split("\n"):
                 topics += line.split("#")[0].split()
+        # Topics with their own config, created by a direct call: ensure_topic <Name> <partitions> <key=value>...
+        topics += re.findall(r"^ensure_topic\s+([A-Za-z][\w.-]*)\s", text, re.M)
     connectors = []
     cdir = repo / "docker/kafka-connect/connectors"
     for j in sorted(cdir.glob("*.json")) if cdir.is_dir() else []:
@@ -241,7 +246,7 @@ def extract_development(repo: Path) -> dict:
     tdir = repo / "docker/infra/local"
     for tf in sorted(tdir.glob("*.tf")) if tdir.is_dir() else []:
         resources += [{"type": t, "name": n} for t, n in re.findall(r'^resource\s+"([^"]+)"\s+"([^"]+)"', tf.read_text(encoding="utf-8"), re.M)]
-    return {"kind": "local-infra", "compose_services": services, "topics": sorted(topics), "connectors": connectors,
+    return {"kind": "local-infra", "compose_services": services, "topics": sorted(set(topics)), "connectors": connectors,
             "localstack_resources": sorted(resources, key=lambda r: (r["type"], r["name"]))}
 
 
