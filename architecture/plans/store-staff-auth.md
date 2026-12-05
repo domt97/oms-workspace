@@ -1,0 +1,831 @@
+# Plan: store staff identity and access (ADR 0008)
+
+The feature-impact analysis behind ADR 0008, kept as the working plan for its rollout: the role matrix, the race and
+failure tables, and the per-repo plans that each step's `/ship` plan starts from.
+
+- **Authority.** ADR 0008 holds the decision, `architecture/business-rules.md` the rules (BR-MER-06..10, BR-USR-03,
+  BR-USR-06, BR-USR-07) and `architecture/contracts/events/MerchantMemberChanged.schema.json` the event. Where this plan
+  and those disagree, they win; a step's approved `/ship` plan wins for that step's detail.
+- **Decisions U1–U15** were made by the user on 2026-11-29. Their content is recorded in those files as rules and the
+  ADR, not under the U labels; the labels and examples below are kept because the plan's tables cite them.
+- **Lifetime.** Update a step's section when its PR changes the plan; delete this file when the last rollout step ships.
+- **Step numbers** are this plan's 1–14 (§12). ADR 0008 folds plan steps 10–13 into its step 10 and calls plan step 14
+  its step 11.
+- Paths are relative to the workspace root.
+
+---
+
+### 1. Summary and assumptions
+
+**What it does.** Store users sign in at Keycloak (OIDC) through a new **web gateway (BFF)**. The gateway keeps an httpOnly session cookie and passes the user's access token on to the services. Every service becomes an OAuth2 resource server and trusts only the token's `sub`, typed as `UserId`.
+
+stores-service owns who may act for which merchant and store, in a new `MerchantMember` aggregate:
+- the OWNER is created at self-registration;
+- MANAGER and STAFF members join by invitation.
+
+stores-service publishes each membership as a compacted snapshot event, `MerchantMemberChanged`. order-service, and later inventory-service, keep a local projection of it and check it in every store-scoped use case. No access gives 404, and nothing is written.
+
+Adjacent holes closed in the same plan:
+- stores-service seller endpoints and open self-registration (open question 33);
+- inventory's unscoped seller writes (open question 6);
+- `/internal/**` without service credentials (open question 65);
+- unauthenticated actuator metrics.
+
+**What exists today (verified)**
+- **No authentication anywhere.**
+  - No service has Spring Security (`repos/order-service/build.gradle:3,45-52`, and the build files of stores-service and inventory-service).
+  - oms-core has none either. Its only mention is a comment, "a future security chain" (`repos/oms-core/src/main/java/com/dotran/oms/core/rest/logging/RequestIdFilter.java:22`).
+- **order-service trusts the path.**
+  - `StoreOrderController.java:40-44,48`.
+  - The use cases lock the order by the path ids (`AcceptOrderService.java:49-55`, `RejectOrderService.java:48-56`).
+  - Cross-scope access already gives 404 or an empty list (`StoreOrderTenancyIT.java:74-97`).
+- **A decision records only the kind of actor.** `actor VARCHAR(20)`, no CHECK (`V3__orders.sql:110-121`), values `STORE` or `SYSTEM` (`OrderDecisionTransactions.java:48-49,79`; `AcceptOrderService.java:72`).
+- **The Seller Centre has no sign-in.**
+  - "No login yet (Q36)" (`repos/oms-web/src/features/seller/merchants/MerchantsPage.tsx:9`).
+  - Merchants and stores live in localStorage (`src/adapters/local/localAdapters.ts:114-136`).
+  - The storefront uses a mock id `mock-<phone>` (`localAdapters.ts:11-28`).
+  - There is no `/v1/order` call (`architecture/generated/oms-web.md:7-33`) and no staff orders page.
+  - oms-web already plans "an httpOnly session cookie via the gateway" (`repos/oms-web/docs/architecture.md:193-194,234`; `src/adapters/http/client.ts:5`).
+- **The other services trust the caller too.**
+  - stores-service trusts the path merchant. Self-registration is public. `order-quote` is open (`OrderQuoteInternalController.java:23-24`).
+  - inventory adjust loads the row by id, then checks the merchant and store the caller sent (`AdjustStockService.java:30-33`, `Inventory.java:143-146`). A foreign row gives 400 and an unknown one 404, so the answer reveals whether an id exists.
+
+**Technical decisions (new ADR 0008)**
+
+| # | Decision |
+|---|---|
+| T1 | OIDC with JWT resource servers. Each chain validates `iss`, `exp` and its own `aud`: `oms-api` on `/v1/**`, `oms-internal` on `/internal/**`. Only `sub` is trusted for identity. The one exception: the `platform-admin` realm role, read from `realm_access.roles` and required on `/v1/store/admin/**` in the filter chain. |
+| T2 | The browser holds a session cookie from a new `oms-gateway`: Spring Cloud Gateway on Boot 3.2.3, with `oauth2Login`, `TokenRelay`, Spring Session in Redis (already running, `repos/development/docker/docker-compose.yml:191-198`), CSRF cookie-to-header and SameSite=Lax. JavaScript never sees a token, and oms-web needs no new dependency (`scripts/check-architecture.mjs:29-37`). |
+| T3 | Authorization comes from stores-service's membership, projected by event. Not token claims: they go stale and tie us to the IdP. Not a synchronous call: if stores-service is down, staff must still be able to accept inside the 5-minute window (BR-ORD-08). |
+| T4 | `UserId extends BaseId<String>` in oms-core: 1–255 characters, no control characters, stored as `VARCHAR(255)`. Precedent: `SKU extends BaseId<String>`. |
+| T5 | oms-core 1.3.0 ships plain classes only: no beans, no conditions (§10). Spring Security is `compileOnly`. Each service owns its `SecurityConfig`. |
+| T6 | No token or an invalid token → 401. Not a member, another merchant, or a store the member does not hold → 404. A member of the store whose role is too low → 403. |
+| T7 | `userId` goes into the MDC (pattern format, no `@`) and is never propagated to other services (ADR 0004:13-14,37-38). |
+| T8 | No change for merchant status: order-service does not check it (open question 32). What a suspended merchant's members may do is business question Q35 (❓, `business-rules.md`), not decided here. |
+| T9 | Admins are people. A public Keycloak client `oms-admin` (PKCE, audience `oms-api`, realm role `platform-admin`) is used directly inside the network, so every admin action records the admin's `sub`. Service accounts are off on `oms-gateway` and `oms-admin`. |
+
+**Decided by the user (2026-11-29)**
+
+- **U1 — membership rules.** Recorded as BR-MER-07 (now 🟢), BR-MER-08 and BR-MER-09.
+  - (a) Registering a merchant needs a signed-in user, who becomes its OWNER (answers Q36).
+  - (b) Exactly one OWNER. Only the platform admin can transfer it (answers Q38).
+  - (c) A user joins a merchant only by accepting an invitation.
+  - (d) A MANAGER may invite STAFF (answers Q39).
+  - (e) A user may belong to several merchants, with one role in each (answers Q40).
+  - (f) A MANAGER may edit STAFF.
+  - (g) A MANAGER grants only stores it holds itself, and handles only STAFF whose stores are all among its own.
+  - (h) A MANAGER never edits another MANAGER. Nobody edits their own membership or the OWNER's. The OWNER edits every MANAGER and STAFF.
+  - (i) The OWNER changes only through the admin endpoint.
+  - (j) An invitation never makes anyone OWNER.
+- **U2 — what each role may do outside orders.**
+  - OWNER: everything, including creating stores and managing members.
+  - MANAGER, for its own stores: settings, catalog, collections, stock adjustments and orders.
+  - STAFF: the orders of its stores, plus read-only access to store, catalog and stock.
+- **U3 — limits.** An invitation is valid for 7 days and can be used once. A MANAGER or STAFF member holds at most 100 stores. The OWNER covers all stores.
+- **U4 — IdP.** Keycloak, locally and in production. Local AWS is the LocalStack community image 3.8.1 (`docker-compose.yml:162,167`), which has no Cognito.
+- **U5 — revocation.** A removed member loses access when the projection applies the event (seconds). The 5-minute token lifetime matters only for an account disabled at the IdP.
+- **U6 — user id.** The IdP subject is written to logs and to `order_transitions.actor_user_id`.
+- **U7 — status codes change in place, with no `/v2`.** Covers the order, stores and inventory endpoints. An approved exception to `sa-api-design` rule 8; precedent: the import-file row (2026-11-14) in the decided table of `business-rules.md`.
+- **U8 — identity ships before the public catalog.** The listed anonymous reads stay.
+- **U9 — BR-ORD-08 stays as it is.** No grace for an IdP outage, the same as Q-G.
+- **U10 — transfer.** On an admin transfer the old OWNER's membership becomes REMOVED; the new OWNER may invite them back. Example: the admin moves PhoMart from Lan to Tuan; Lan loses access at once; Tuan may invite her back as MANAGER of Q1.
+- **U11 — members without stores.** A member with no stores has no store access. Only the OWNER may change or remove such a member. A MANAGER can invite or grant only with at least one store. Example: Hoa (STAFF) loses her last store; after that Minh (MANAGER of Q1) can no longer touch her membership, only Lan can.
+- **U12 — an invitation is re-checked at accept.** It counts only if its creator could still create it now: the creator is ACTIVE, and is the OWNER or a MANAGER who holds every store in it. Otherwise the accept gets 409 `INVITATION_INVALID` and the invitation stays PENDING, so it can be revoked. Example: Minh invites Hoa for Q1; Lan then takes Q1 from Minh; Hoa's accept gets 409. The creator's row is locked `FOR SHARE`.
+- **U13 — the invitation code is a bearer code.** Single use, valid 7 days, revocable, at least 128 bits of entropy. The invitation list shows `accepted_by_user_id`.
+- **U15 — member and invitation lists** (confirmed after round 5). The OWNER sees all; a MANAGER sees itself, the STAFF it may handle and the invitations it could create, and may revoke a STAFF invitation for its stores, also one the OWNER created; STAFF sees neither.
+- **U14 — store operations.** Close and reopen a store, availability windows, business hours and import uploads belong to the MANAGER (for its own stores) and the OWNER. `GET /v1/store/merchants/{m}` is open to any member. The full endpoint-to-role matrix is in §3.
+
+**Rules used**
+
+| Status | Rules |
+|---|---|
+| 🟢 built on | BR-USR-03 (amended, §14), BR-MER-06 (amended), BR-MER-05 (orders only), BR-ORD-06, BR-ORD-08, BR-ORD-17, BR-USR-02, BR-CAT-04 |
+| 🟢 decided 2026-11-29 | BR-MER-07 (U1, U11, U12), new BR-MER-08 (U1, U10), BR-MER-09, BR-MER-10 (U3, U12, U13), BR-USR-06 (U2, U14), BR-USR-07 (U6) |
+| ❓ still open, not needed here | Q35, Q37 |
+
+**Assumptions**
+- No shared environment and no production data exist (ADR 0003:28; open question 72), so there is nothing to audit or backfill.
+- PlaceCheckout stays off (`repos/order-service/src/main/resources/application.yaml:81`).
+
+### 2. Affected contexts
+
+| Context | Why | Size |
+|---|---|---|
+| oms-core | `UserId`; `ForbiddenException` (403) and `UnauthenticatedException` (401); security helper classes, including a realm-roles converter; MDC key `userId` | M |
+| development | Keycloak (port 8180, realm export with the `oms-gateway`, `oms-admin`, `order-service` and `ops` clients); the compacted topic `MerchantMemberChanged`; running the gateway locally | M |
+| oms-gateway (new repo, edge only, no database) | Sign-in, session, CSRF, token relay. Routes `/v1/store`, `/v1/inventory`, `/v1/order` and `/auth/**`. Never routes `/internal/**`, `/actuator/**` or `/v1/store/admin/**` | M |
+| stores-service | Members, invitations, registration creates the OWNER, membership and store-list endpoints, the event, admin endpoints, enforcement, the internal chain, `owner_id` nullable | L |
+| order-service | Resource server, the `store_access` projection and its consumer, the access check in 4 use cases, `actor_user_id`, a separate management port, client credentials for `order-quote` | M |
+| inventory-service | Projection, merchant-scoped seller paths (three steps), actor on stock movements, internal chain | M |
+| oms-web (two PRs) | PR 1: calls go through the gateway; sign-in; CSRF header; 401 handling; membership picker; registration behind sign-in; staff orders page; `ownerId` nullable. PR 2: the new inventory paths | M |
+
+### 3. Contract changes
+
+**REST: order-service** (`architecture/generated/order-service.md:9-12`)
+- All 4 endpoints need a token. Without one: 401 `ErrorResponse`, code `UNAUTHENTICATED`.
+- No access gives 404 "Order not found", the same answer as a missing order (`StoreOrderQueryService.java:29`, `OrderExceptionHandler.java:69-74`).
+- The list for a non-member becomes **404 instead of an empty 200** (`integration.md`, order-service REST section; `StoreOrderController.java:63-64`). This is BREAKING, approved under U7, and nothing calls these endpoints today.
+- Response bodies do not change.
+
+**REST: stores-service, new endpoints** (stores-service PR A). All of them need a token **in every mode** (M1).
+- `GET /v1/store/me/memberships`: keyset paging (pageSize 1..50, opaque `after`), scoped to the signed-in user.
+- `GET /v1/store/merchants/{m}/stores`: keyset paging, filtered to the caller's stores.
+- Members:
+  - `GET …/members`: paged.
+  - `PUT …/members/{memberId} {role, storeIds, version}`:
+    - 409 when the version is stale;
+    - 400 for role `OWNER` (rule i);
+    - 403 when editing your own membership or the OWNER's (rule h);
+    - 403 when a MANAGER sends an empty `storeIds` (U11).
+  - `POST …/members/{memberId}/remove`: idempotent.
+- Invitations:
+  - `POST …/invitations {role, storeIds}` → 201 `{invitationId, code, expiresAt}`.
+    - The code is 32 random bytes in base64url (256 bits, U13) and is shown once; only its SHA-256 is stored.
+    - Role OWNER → 400.
+    - A MANAGER with an empty `storeIds` → 403.
+  - `GET …/invitations`: includes `acceptedByUserId` (U13).
+  - `POST …/invitations/{invitationId}/revoke`.
+  - `POST /v1/store/invitations/accept {code}`:
+    - unknown, revoked or expired code → 404;
+    - already accepted → 409 `INVITATION_USED`;
+    - already an active member → 409 `ALREADY_MEMBER`;
+    - creator no longer entitled → 409 `INVITATION_INVALID`, and the invitation stays PENDING (U12);
+    - a reactivation whose version guard misses twice → 409 `MEMBER_CHANGED`.
+- Admin endpoints: require the `platform-admin` role from an `oms-admin` token (T9). They are not routed by the gateway and are called directly inside the network.
+  - `POST /v1/store/admin/merchants/{m}/owner {userId}`: assigns an OWNER when there is none, or transfers ownership.
+    - On a transfer, the old OWNER becomes REMOVED (U10). The new OWNER's `merchant_member_stores` rows are deleted, and the new OWNER's event carries `allStores=true, storeIds=[]`.
+    - Both snapshots go to the outbox.
+    - Any 23505 → 409.
+  - `POST /v1/store/admin/merchant-members/republish {merchantId?, after?}`: at most 500 rows or 5 s per call; returns `nextCursor`.
+
+**REST: stores-service, changed** (stores-service PR B; BREAKING for the Seller Centre, `integration.md` → *Front-end consumers*, Seller Centre row; approved under U7)
+- Every existing seller endpoint needs a token and the role in the matrix below.
+- `POST /v1/store/merchants` requires a token and creates the OWNER.
+- The three anonymous GETs (U8) match exactly what the storefront calls (`storesService.ts:44,62-63,68`). Their use cases check no membership.
+- `ownerId` on create-store (M3):
+  - The request field becomes optional; today it is `@NotNull UUID` (`CreateStoreRequest.java:32-33`), mapped with `idMapper.toCustomerId` (`StoreRestMapper.java:31`), which already returns null for null (`oms-core IdMapper.java:52-53`).
+  - The value sent is stored; if none is sent, the column holds NULL.
+  - The response `ownerId` may be `null`.
+  - The column becomes nullable in V12 (expand, PR A). Dropping the field later is a separate BREAKING step (open question 31).
+
+**Endpoint-to-role matrix** (U2, U14)
+
+How to read it:
+- "of s" means the member holds store `s`; the OWNER holds all stores.
+- A caller who is not a member, or who does not hold `s`, gets 404. A member who holds `s` but whose role is not listed gets 403.
+- Line numbers in the first table are rows of `architecture/generated/stores-service.md:9-31`.
+
+stores-service, existing endpoints:
+
+| # | Method and path (prefix `/v1/store`) | Who may call |
+|---|---|---|
+| 10 | `POST /merchants` | any signed-in user (becomes OWNER) |
+| 11 | `GET /merchants/{m}` | any member of `m` (U14) |
+| 12 | `POST /merchants/{m}/stores` | OWNER |
+| 13 | `GET …/stores/{s}` | anonymous (U8) |
+| 14 | `POST …/stores/{s}/availability` | OWNER, MANAGER of s (U14) |
+| 15 | `POST …/availability/{id}/cancel` | OWNER, MANAGER of s (U14) |
+| 16 | `PUT …/business-hours` | OWNER, MANAGER of s (U14) |
+| 17 | `PUT …/close` | OWNER, MANAGER of s (U14) |
+| 18 | `GET …/collections` | OWNER, MANAGER, STAFF of s |
+| 19 | `POST …/collections` | OWNER, MANAGER of s |
+| 20 | `GET …/collections/{c}` | OWNER, MANAGER, STAFF of s |
+| 21 | `POST …/collections/{c}/add-products` | OWNER, MANAGER of s |
+| 22 | `GET …/collections/{c}/products` | OWNER, MANAGER, STAFF of s |
+| 23 | `POST …/collections/{c}/remove-products` | OWNER, MANAGER of s |
+| 24 | `PUT …/configs` | OWNER, MANAGER of s |
+| 25 | `POST …/products` | OWNER, MANAGER of s |
+| 26 | `POST …/products/import` | OWNER, MANAGER of s |
+| 27 | `POST …/products/import-uploads` | OWNER, MANAGER of s (U14) |
+| 28 | `GET …/products/search` | anonymous (U8) |
+| 29 | `GET …/products/{p}` | anonymous (U8) |
+| 30 | `PUT …/products/{p}` | OWNER, MANAGER of s |
+| 31 | `PUT …/reopen` | OWNER, MANAGER of s (U14) |
+| 9 | `POST /internal/…/order-quote` | service token, audience `oms-internal` (step 14) |
+
+stores-service, new endpoints. The member and invitation rows follow U1 (d, f, g, h, i, j), U11 and U12, and add no new rule.
+
+| Method and path | Who may call |
+|---|---|
+| `GET /me/memberships` | signed-in user (own memberships only) |
+| `GET /merchants/{m}/stores` | any member (sees the stores it holds) |
+| `GET /merchants/{m}/members` | OWNER: all members. MANAGER: itself and the STAFF it may handle. STAFF: 403 |
+| `PUT` and `POST …/remove` on `…/members/{id}` | OWNER: any MANAGER or STAFF. MANAGER: STAFF whose stores (at least one) are all its own |
+| `POST …/invitations` | OWNER: MANAGER or STAFF. MANAGER: STAFF, with at least one store, all its own |
+| `GET …/invitations`, `POST …/{id}/revoke` | OWNER: all. MANAGER: the invitations it could create |
+| `POST /invitations/accept` | any signed-in user holding the code |
+| `/admin/**` | `platform-admin` role (T9) |
+
+order-service: all 4 endpoints are open to the OWNER, and to a MANAGER or STAFF member of s (BR-USR-03).
+
+inventory-service:
+
+| Endpoint | Who may call |
+|---|---|
+| new `GET …/merchants/{m}/stores/{s}/inventories/{id}` | OWNER, MANAGER, STAFF of s |
+| new `GET …/products/{p}/inventories` | OWNER, MANAGER, STAFF of s |
+| new `GET …/inventories/{id}/stock-movements` | OWNER, MANAGER, STAFF of s |
+| new `POST …/inventories/{id}/stock-adjustments` | OWNER, MANAGER of s (U2) |
+| old `POST /v1/inventory/inventories/{id}` (adjust) | anonymous until PR C, then removed |
+| old `GET …/stock-movements/{id}` | anonymous until PR C, then removed |
+| old `GET …/products/{p}` | anonymous (U8) |
+| old `GET …/inventories/{id}` | removed in PR B (no caller) |
+| `POST /internal/v1/inventory/inventories` | `oms-internal` service token (step 14) |
+
+**REST: inventory-service** (three steps; BREAKING for the Seller Centre, approved under U7)
+- New paths:
+  - `GET /v1/inventory/merchants/{m}/stores/{s}/inventories/{id}`;
+  - `GET …/products/{productId}/inventories` (200 `[]` when there is none);
+  - `POST …/inventories/{id}/stock-adjustments` (no merchant or store in the body);
+  - `GET …/inventories/{id}/stock-movements` (paged).
+- Old paths:
+  - The old adjust `POST /v1/inventory/inventories/{inventoryId}` (`InventoryController.java:53`) and `GET /v1/inventory/inventories/stock-movements/{inventoryId}` (`StockMovementController.java:29,44`) stay anonymous until oms-web PR 2 has moved. They are removed in PR C.
+  - `GET /v1/inventory/inventories/{inventoryId}` (`InventoryController.java:71`) has no caller (`architecture/generated/oms-web.md:9-11`) and is removed in PR B. Kept with a token, it would still let any signed-in user read any row.
+  - `GET /v1/inventory/inventories/products/{productId}` (`:84`) stays anonymous for the storefront (U8).
+- Doc drift: the Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}` as an oms-web call; oms-web never calls it (`inventoryService.ts:43,51,60`).
+
+**REST: internal** (open question 65)
+- `/internal/**` requires a client-credentials token with audience `oms-internal`. order-service sends one to `order-quote`.
+
+**Gateway**
+- Endpoints: `/auth/oauth2/authorization/oms`, `/auth/login/oauth2/code/oms`, `/auth/logout`, `GET /auth/me {userId, displayName}`. They live under `/auth/` because the storefront already uses `/login` (`repos/oms-web/docs/architecture.md:142`).
+- The gateway requires no session on `/v1/**`; it relays a token when a session exists. On the anonymous routes it relays **no** token. On `/v1/**` it never answers with a 302 redirect: an authentication failure there, such as a failed refresh, gets a 401 `ErrorResponse`.
+
+**Event: `MerchantMemberChanged`** (new)
+- Schema `architecture/contracts/events/MerchantMemberChanged.schema.json`. stores-service PR A, which publishes the event, rewrites its description to start with "Published by stores-service", the sentence the contract check reads (`scripts/extract_facts.py`, `PUBLISHED_BY_RE`).
+- Producer: the stores outbox, aggregate `MerchantMember`, key `memberId` (UUID, `V7__add_outbox_events_table.sql:6`).
+- Consumers: order-service (group `order-merchant-member-changed`) and inventory-service (group `inventory-merchant-member-changed`).
+- Payload: as in the schema. The version is the committed row version and strictly increases per member. No email and no name.
+- The topic uses `cleanup.policy=compact`.
+- Debezium does not emit tombstones on delete (`tombstones.on.delete=false`, `postgres-cdc.json:15`) and routes by `event_type` (`:29-31`), so the connector needs no change.
+
+### 4. Data changes
+
+**stores-service `V12__merchant_members.sql`**
+- `SET LOCAL lock_timeout = '5s'`.
+- `stores`:
+  - add `uk_stores_id_merchant UNIQUE (id, merchant_id)`, as done before at `V3:24-25`;
+  - `ALTER COLUMN owner_id DROP NOT NULL` (column defined at V1:18, M3); `StoreEntity`'s `@Column(nullable = false)` (`:50-51`) becomes nullable.
+- New table `merchant_members`:
+  - `id` primary key;
+  - `merchant_id`, foreign key to `merchants`;
+  - `user_id VARCHAR(255)`;
+  - `role` and `status`, each with a CHECK;
+  - `version BIGINT`;
+  - timestamps as `TIMESTAMPTZ`;
+  - unique `(merchant_id, user_id)`, kept forever;
+  - unique `(id, merchant_id)`;
+  - an index on `(user_id, merchant_id)`;
+  - `uk_merchant_members_one_owner UNIQUE (merchant_id) WHERE role = 'OWNER' AND status = 'ACTIVE'`.
+- New table `merchant_member_stores (member_id, store_id, merchant_id)`:
+  - primary key `(member_id, store_id)`;
+  - foreign keys `(member_id, merchant_id)` and `(store_id, merchant_id)`;
+  - an index on `store_id`.
+
+**stores-service `V13__merchant_invitations.sql`**
+- New table `merchant_invitations`:
+  - `id`, `merchant_id`, `role`;
+  - `code_hash BYTEA UNIQUE`;
+  - `status`: `PENDING`, `ACCEPTED` or `REVOKED`;
+  - `expires_at` (+7 days);
+  - `created_by_member_id`, a foreign key to `(id, merchant_id)` of `merchant_members`;
+  - `accepted_by_user_id`;
+  - timestamps.
+- New table `merchant_invitation_stores`, with composite foreign keys.
+- No email is stored.
+
+**order-service** (latest today is V5)
+- `V6__store_access.sql`, table `store_access`:
+  - `member_id UUID` primary key;
+  - `user_id VARCHAR(255)`;
+  - `merchant_id UUID`;
+  - `role`, with a CHECK;
+  - `all_stores BOOLEAN`;
+  - `store_ids UUID[] DEFAULT '{}'`;
+  - `active BOOLEAN`;
+  - `version BIGINT CHECK (version >= 0)`;
+  - `updated_at TIMESTAMPTZ`;
+  - unique `uk_store_access_user_merchant (user_id, merchant_id)`.
+- `V7__order_transitions_actor_user.sql`:
+  - `SET LOCAL lock_timeout = '5s'`;
+  - add `actor_user_id VARCHAR(255) NULL` and `CONSTRAINT ck_order_transitions_actor_user CHECK (actor_user_id IS NULL OR actor = 'STORE')`.
+  - The CHECK is added directly. Every existing row has NULL, so a NOT VALID-then-VALIDATE split would save nothing (`sa-data-persistence` rule 2).
+  - It is safe during a rolling deploy: old code writes NULL, and the history insert names its columns (`OrderPersistenceAdapter.java:79-82`).
+  - NULL means a SYSTEM action, or a row written before identity existed.
+
+**inventory-service** (latest today is V5)
+- V6: `merchant_member_access`, the same shape as order-service's `store_access`.
+- V7: `stock_movements.actor_user_id VARCHAR(255) NULL`. The hold insert names its columns (`SpringDataStockMovementRepository.java:24-25`), so it is unaffected.
+
+**Backfill**
+- None: all data is local.
+- Merchants without an OWNER, including any registered anonymously before stores PR B, get one through admin assign-owner, or are recreated.
+
+### 5. End-to-end flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (oms-web)
+    participant G as oms-gateway
+    participant K as Keycloak
+    participant S as stores-service
+    participant DB as Debezium/Kafka
+    participant O as order-service
+    B->>G: GET /auth/me (no session) -> 401
+    B->>G: /auth/oauth2/authorization/oms
+    G->>K: authorization code, confidential client (redirect_uri http://localhost:5173/auth/login/oauth2/code/oms)
+    K-->>G: tokens (aud oms-api)
+    G-->>B: session cookie (httpOnly, SameSite=Lax) + XSRF-TOKEN cookie
+    B->>G: POST /v1/store/merchants (cookie + X-XSRF-TOKEN)
+    G->>S: same + Authorization: Bearer (Cookie stripped)
+    S->>S: tx: insert merchant (saveAndFlush), OWNER member v0, outbox MerchantMemberChanged
+    S-->>DB: WAL -> topic MerchantMemberChanged (compacted, key memberId)
+    DB-->>O: consumer: upsert store_access WHERE stored.version < incoming.version
+    B->>G: POST /v1/order/merchants/{m}/stores/{s}/orders/{id}/accept
+    G->>O: Bearer token
+    O->>O: JWT check (iss, aud, exp; JWKS cached)
+    O->>O: tx: applyLocal; access check (user_id, merchant_id, active, all_stores OR store = ANY(store_ids))
+    alt no access
+        O-->>B: 404, nothing locked or written
+    else member
+        O->>O: lockVisible FOR UPDATE; guarded transition (actor STORE, actor_user_id)
+        O-->>B: 200
+    end
+```
+
+### 6. Consistency and failure handling
+
+**Writes in stores-service**
+- **Every writer of `merchant_members`** writes its snapshot to the outbox in the same transaction: registration, edit, remove, invitation accept, assign-owner, transfer and republish. The outbox write is `MANDATORY` (`OutboxEventPersistenceAdapter.java:53-97`).
+- Every row write is a version-guarded native statement: `UPDATE … SET …, version = version + 1 WHERE id = :id AND version = :v RETURNING version`, following `StoreProductPersistenceAdapter.java:184-186`.
+- Because of the row lock, the version order equals the commit order. Debezium reads one slot, so the versions on a key are strictly increasing.
+
+**Acting-member check under lock (M5)**
+- Every member write (edit, remove, invite, revoke, and each existing seller write from PR B) locks the **acting member's** row `FOR SHARE` for every role, OWNER included.
+- That lock is taken in the same id order as the other member rows the transaction touches.
+- Under the lock it re-checks the actor's status and role.
+  - The actor has become REMOVED (for example, an old OWNER after a transfer) → 404, nothing written.
+  - The actor's role or stores no longer allow the action → 403.
+
+**Global lock order**
+1. The merchant row, `FOR UPDATE`. Taken only by registration, assign-owner and transfer.
+2. The invitation row, `FOR UPDATE`. Taken only by accept and revoke.
+3. All member rows the transaction touches, in id order: acting member and creator `FOR SHARE`, targets `FOR UPDATE`.
+- Republish locks only member rows, in id order.
+- Member writes run with `lock_timeout` 2 s. A timeout answers 503 `MEMBER_BUSY` with `Retry-After: 1`. The mapping is added to `StoreExceptionHandler` in PR A; today it maps only `StoreNotFound`, `StoreAlreadyClosed`, merchant code, version and SKU, and the import cases (`:28-95`).
+
+**When a version guard misses**
+- **Member edit:** the `PUT` carries `version`, so a miss is a 409. A background republish can cause one; oms-web reloads the member.
+- **Republish:** re-read and retry once. If it misses again, skip the row: a newer snapshot is already in the outbox.
+- **Accept that reactivates a member:** re-read and retry once, then 409 `MEMBER_CHANGED`. The invitation stays PENDING, because the transaction rolls back.
+- **Assign-owner or transfer:** retry once, then 409. Any 23505 inside assign-owner is also 409, for example when the same user accepts an invitation at the same moment.
+
+**Transfer (U10)**
+1. Lock the merchant row.
+2. Lock both member rows in id order.
+3. Set the old OWNER to REMOVED (version + 1) **first**.
+4. Then promote the new OWNER: insert, reactivate or change the role (version + 1); delete its `merchant_member_stores` rows; its event says `allStores=true, storeIds=[]`.
+5. Write both snapshots to the outbox.
+
+The old OWNER goes first because `uk_merchant_members_one_owner` is partial, so Postgres cannot defer it, and it is checked after every row.
+
+**Registration**
+- `saveAndFlush` on the merchant; a `uk_merchants_code` race is already answered with 409 (`MerchantPersistenceAdapter.java:31-36`).
+- Then the OWNER row, then the outbox row.
+
+**Invitation accept** (U12, U13)
+1. Lock the invitation row; it must be PENDING and not expired.
+2. Lock, in id order, the creator's member row `FOR SHARE` and the accepting user's existing row for this merchant (if any) `FOR UPDATE` — one statement, so accept follows the global id order (§6 lock order, item 3).
+3. Re-check the creator: still ACTIVE, and either the OWNER, or a MANAGER who holds every store in the invitation (and the role is STAFF). If not → 409 `INVITATION_INVALID`, nothing written, the invitation stays PENDING.
+4. Apply the membership (the user's row, if any, is already locked in step 2):
+   - no member row → insert as ACTIVE, version 0;
+   - a REMOVED row → reactivate the same `memberId`, version + 1;
+   - an ACTIVE row → 409 `ALREADY_MEMBER`.
+5. Set the invitation to ACCEPTED (`accepted_by_user_id`) with the guard `WHERE status = 'PENDING' AND expires_at > now`.
+
+Two users submitting the same code: the invitation row lock plus the guard let one succeed; the other gets 409 `INVITATION_USED`.
+
+A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REMOVED row): both lock the two member rows in id order, so one waits for the other instead of deadlocking. If the transfer commits first, the accept finds Lan REMOVED → 409 `INVITATION_INVALID`; if the accept commits first, the transfer finds Tuan ACTIVE and promotes that row.
+
+**Consumers in order-service and inventory-service**
+- **Upsert:** one statement, `INSERT … ON CONFLICT (member_id) DO UPDATE … WHERE stored.version < EXCLUDED.version AND stored.merchant_id = EXCLUDED.merchant_id AND stored.user_id = EXCLUDED.user_id`, following `SpringDataProductCatalogVersionRepository.java:18-27`.
+- **No row updated** → re-read the row. An older or equal version → INFO, skip. A merchant or user mismatch → poison, sent to the DLT at once.
+- A rejoin keeps its `memberId`, so it updates the existing row.
+- A unique violation on `(user_id, merchant_id)` is a `DataIntegrityViolation`: not retried, sent to the DLT (`KafkaErrorHandlingConfig.java:67-71`).
+- An unknown role → a new non-retryable exception, sent to the DLT at once.
+- A database that is down is retried without limit (`:66,109-113`). A tombstone is ignored with a WARN.
+- **The DLT is shared.** Both services route a failure to `<topic>.DLT` (`KafkaErrorHandlingConfig.java:43-45`), so both write to `MerchantMemberChanged.DLT` and both declare it (1 partition, `app.kafka.dlt-replicas`). A replay filters on the `kafka_dlt-original-consumer-group` header.
+- **Settings:**
+  - `app.kafka.merchant-members.enabled`, default true.
+  - A 5 s transaction timeout, set explicitly.
+  - `max.poll.records=5`: 5 × (20 s Hikari wait + 5 s) + 60 s backoff = 185 s, below `max.poll.interval.ms` of 300 s (the same reasoning as `application.yaml:85-86`).
+
+**Order use cases**
+- The access check runs inside the existing REST transaction, after `applyLocal` and **before** `lockVisible`, and throws `NotFoundException`. A non-member never takes the row lock.
+- Reject validates the reason first (`RejectOrderService.java:51-52`), so a bad reason gets 400 before any access check. That reveals nothing.
+- The deadline job is unchanged: actor SYSTEM, user id null.
+- Metric tags stay STORE or SYSTEM (`AcceptOrderService.java:77`, `OrderDecisionTransactions.java:119`).
+- No compensation is needed: this is choreography with a read model, and nothing writes across services.
+
+**Race table**
+
+| Actors | Mechanism |
+|---|---|
+| Two users accept the same order | Row lock + `ALREADY_DONE`; the first `actor_user_id` is kept (`OrderPersistenceAdapter.java:244-247`) |
+| Member removed while a request is in flight | Allowed within the projection lag (U5) |
+| New member before the projection has it | 404, fail closed; the UI says "access is being set up" |
+| Two consumer instances, a rebalance, redelivery | One key per partition; strict version guard |
+| Republish against a live edit | Row lock + version guard: the edit gets 409, or republish retries and publishes v+2, or republish skips |
+| Concurrent assign-owner or transfer | Merchant row `FOR UPDATE`, plus the partial unique index as backstop → exactly one OWNER |
+| An old OWNER's edit or invitation racing a transfer (M5) | Acting row `FOR SHARE` against the transfer's `FOR UPDATE`, then a re-check under the lock: the old OWNER gets 404 or 403 and nothing is written; or the edit commits first and the transfer follows |
+| A transfer racing an invitation accept by the same user | Unique `(merchant_id, user_id)` → the loser gets 409 (assign-owner maps any 23505 to 409; accept answers `ALREADY_MEMBER`) |
+| One user accepts two invitations to the same merchant | Unique key + `saveAndFlush` → 409; a reactivation goes through the version guard |
+| Two users accept the same code | Invitation row lock + PENDING guard → one succeeds, the other gets 409 `INVITATION_USED` |
+| An invitation accept while the OWNER removes stores from the creator (U12) | Creator row `FOR SHARE` + re-check → 409 `INVITATION_INVALID`, invitation stays PENDING |
+| A MANAGER grants stores while the OWNER shrinks that MANAGER's stores | Both member rows locked in id order |
+| Concurrent member edits | Version guard → 409 |
+| Two registrations with the same code | `uk_merchants_code` → 409 (already handled) |
+
+**Failure table**
+
+| Dependency | What happens | Behaviour | Recovery / how we notice |
+|---|---|---|---|
+| IdP | Down | No sign-in or refresh; staff get 401 within 5 min. Services keep validating with the cached keys. Waiting orders are rejected ACCEPT_TIMEOUT (U9) | IdP high availability; alert on gateway sign-in and refresh failures |
+| IdP (service tokens) | Down | order-service caches its `order-quote` client token until 30 s before it expires. A token fetch has a 2 s timeout, counted inside the 20 s quote budget. Once the cached token expires, quotes fail and checkouts get `STORE_UNAVAILABLE` (only relevant after D1, PlaceCheckout on) | IdP high availability |
+| Gateway | Down | Seller Centre and storefront APIs are down | Two or more instances; sessions in Redis |
+| Redis | Down | Sessions cannot be read → 401 or 5xx at the gateway | Redis high availability |
+| Debezium / Kafka | Down or lagging | Grants and **revocations** are delayed | Alert on member consumer lag > 60 s (no alert backend yet, open question 70) |
+| Debezium slot | Lost | The gap's events are lost | Republish |
+| Member event | In the DLT | That grant or revocation stays stale | DLT alert (open question 17), then republish |
+| stores-service | Down | Order access is unaffected (the projection is local) | — |
+| Gateway → service | Slow | The import route times out at 70 s (the import takes about 60 s, `storesService.ts:21`); other routes at 15 s | — |
+
+**Edge cases**
+- No token, a malformed or expired one, wrong `iss` or `aud`, no `sub`, or a client-credentials token on `/v1/**` → 401, nothing written. A token in the query string is not accepted.
+- A non-member, a member without the store, or a removed member → 404. A member who holds the store but whose role is too low → 403.
+- An OWNER sending a store id of another merchant: the query finds nothing → an empty list, or 404.
+- Wrong merchant or store on inventory's new paths → 404, and no movement row is written.
+- Duplicate `storeIds` are removed. A store of another merchant → 404; the composite foreign keys are the backstop.
+- An empty `storeIds`: allowed only for the OWNER. The member then has no store access (U11).
+- An unknown role in an event → DLT.
+- An invitation code that is unknown, revoked or expired → 404. Already used → 409 `INVITATION_USED`. Creator no longer entitled → 409 `INVITATION_INVALID`.
+- A `sub` longer than 64 characters, containing `@` or containing control characters is not logged. A `sub` longer than 255 → 401.
+- A cold projection: 404 for everyone until it has caught up.
+- `VITE_API_BASE_URL` must stay empty, i.e. same origin (`.env.example:6-7`).
+- Keycloak key rotation is picked up by refetching the JWKS when an unknown key id arrives.
+- Create-store without `ownerId` → 201, with `ownerId: null` in the response.
+
+### 7. Volume and performance (estimates)
+- **Members:** about 25k rows (5,000 merchants × about 5), a few hundred events a day.
+- **Staff polling:** 2,000 stores polling every 10 s is about 200 requests/s at peak. Each request adds one RS256 verification and one lookup on `uk_store_access_user_merchant`. The gateway adds one Redis read.
+- **Member writes:** at most two locked member rows each.
+- **Republish:** bounded per call, safe to run twice, no advisory locks.
+- **Scaling:** N instances split the partitions by `memberId`.
+- **Connection pools:**
+  - order-service has 20 (`application.yaml:24`); the comment at `:22` changes from 6 listener threads to 7.
+  - inventory-service has 10; its rule `3c + 3` becomes `3c + 4` (`application.yaml:76-78` and its `CLAUDE.md`), which is fine at c = 1.
+- **Capacity limit:** the gateway and Keycloak's token endpoint. Both scale horizontally.
+
+### 8. Tenancy and security
+- **New queries and their scope:**
+  - projection: `user_id` + `merchant_id`;
+  - members and invitations: `merchant_id` + `id`;
+  - stores named in a request body: `findByMerchantIdAndStoreId`, and every requested id must be found;
+  - inventory: `id` + `merchant_id` + `store_id`.
+- **Cross-merchant requests** → 404, nothing written. A test walks every handler (§11).
+- **Ids in request bodies:** only the admin endpoint takes a `userId`.
+- **Secrets:** only from the environment or a secret manager; local values only in `.example` files.
+- **No PII:** no email, name or phone is stored, logged or put in an event (BR-USR-07). `/auth/me` shows the display name only to its owner.
+- **Invitation codes** are bearer secrets: 256 bits, stored only as a hash, shown once, never logged.
+- **Gateway:**
+  - strips `Cookie` and `X-XSRF-TOKEN`;
+  - forwards no ID-token claims;
+  - relays no token on the anonymous routes;
+  - answers 401, never a 302, on `/v1/**`.
+- **Redaction:** `authorization` and `cookie` are already redacted (`RequestLoggingProperties.java:20-26`); add `x-xsrf-token`.
+- **Services** are stateless with CSRF off (bearer only). Swagger only with `oms.security.public-docs=true` (localdev).
+- **Admin** (`/v1/store/admin/**`): only inside the network, with an `oms-admin` token holding the `platform-admin` role. The role is checked in the filter chain.
+- **Actuator (order-service):**
+  - moves to `management.server.port` 9068, with `health,metrics`;
+  - `SecurityConfig` permits `/actuator/**` only when the request arrives on port 9068;
+  - the gateway does not route it.
+
+### 9. Observability
+
+**Logs**
+- One WARN for each 401 or 403: `requestId`, path and reason class, never the token.
+- One INFO for each access denied as 404: `userId`, `merchantId`, `storeId`.
+- Consumer: INFO for each snapshot applied or skipped (`memberId`, `version`), WARN on a mismatch, ERROR when a record goes to the DLT.
+- A WARN at startup when a service runs in `optional` or `open` mode.
+- One INFO for each `INVITATION_INVALID`, with `invitationId` and the creator's `memberId`.
+
+**Metrics:** `order.security.denied{reason}`; `member.projection.applied` and `member.projection.skipped`; consumer lag; gateway sign-in and refresh failures.
+
+**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
+
+### 10. Implementation plan per repo (domain → application → infrastructure → tests)
+
+**oms-core** (`feat/security-support` → `master`; the user merges release 1.3.0)
+1. `domain/id/UserId`.
+2. Two new exceptions, both mapped **inside** `GlobalExceptionHandler` and logged at WARN without a stack trace:
+   - `exception/ForbiddenException extends BusinessException`, code `FORBIDDEN` → 403;
+   - `exception/UnauthenticatedException`, code `UNAUTHENTICATED` → 401. `CurrentUserArgumentResolver` throws it when there is no principal.
+   - No Spring Security exception is ever thrown inside MVC: there is no `@PreAuthorize`, and roles are checked only in the filter chain.
+3. `MdcKeys.USER_ID` as a plain constant, plus a default field with no sources and `propagate=false`.
+4. `security/*`: plain classes, never beans.
+   - `OmsSecurity.configure(HttpSecurity, OmsSecurityProperties)` takes:
+     - `v1-mode` (`enforce` or `optional`) and `internal-mode` (`enforce` or `open`), both defaulting to enforce;
+     - `anonymous-paths`: method + Ant pattern; a token that is present is still validated;
+     - `authenticated-paths`: these need a token in **every** mode (M1);
+     - `role-paths`, e.g. `/v1/store/admin/** → platform-admin`, checked with `hasAuthority('ROLE_platform-admin')` in the chain (the converter adds the `ROLE_` prefix); `/admin/**` also requires `azp = oms-admin`;
+     - `roles-claim`, default `realm_access.roles`.
+     - It also sets the issuer and one audience validator per chain, permits `/error`, and permits the docs according to `public-docs`.
+   - `RealmRolesConverter`: Spring's default `JwtGrantedAuthoritiesConverter` reads only `scope`/`scp`, so this one is wired as the `JwtAuthenticationConverter`'s authorities converter. A token without `realm_access` (every gateway and service token: the realm maps `platform-admin` only into `oms-admin` tokens) gives no authorities, never an error.
+   - `ErrorResponseAuthenticationEntryPoint`, `ErrorResponseAccessDeniedHandler`, `AudienceValidator`, `CurrentUserArgumentResolver`.
+   - `UserIdMdcFilter`: **not a bean**, added only through `addFilterAfter(BearerTokenAuthenticationFilter)`. As a bean, Boot would also register it in the servlet chain.
+   - A helper for the client-credentials interceptor.
+5. Spring Security stays `compileOnly`. An `implementation` dependency would reach every service's runtime classpath (`build.gradle:36-38`).
+6. Semver: only additions; nothing is active unless a service adds the starter and calls the helper → MINOR (`README.md:55-56`). The user confirms the bump in the PR.
+7. `CLAUDE.md`: add the `security` package to the package table.
+
+**development** (`feat/identity` → `master`)
+- Keycloak on port 8180 (`start-dev --import-realm`), with its own volume and a fixed hostname `http://localhost:8180`.
+- `docker/keycloak/realm-oms.json`:
+  - fixed user ids, and a local admin user holding realm role `platform-admin`;
+  - client `oms-gateway`: confidential (PKCE not required; step 7 may add it with `OAuth2AuthorizationRequestCustomizers.withPkce()`), audience mapper `oms-api`, scopes `basic`, `profile`, `roles` (no `email`: the token is relayed to every service, BR-USR-07), no `platform-admin` in its tokens, redirect `http://localhost:5173/auth/login/oauth2/code/oms`, post-logout `http://localhost:5173/*`, service accounts **off**;
+  - client `oms-admin`: public, PKCE S256 required, audience `oms-api`, scopes `basic`, `profile`, `roles`, the only client whose tokens carry `platform-admin`, redirect exactly `http://localhost:8199/cb` for `get-token.sh`, service accounts **off**;
+  - clients `order-service` and `ops`: service accounts on, audience `oms-internal`;
+  - secrets only in `.example` files.
+- `create-topics.sh`:
+  - add per-topic config: `MerchantMemberChanged` with `cleanup.policy=compact`;
+  - for an existing topic, read `cleanup.policy` and alter it to `compact` when it differs. Today the script fixes only `retention.ms` (`:52-60`), and the broker auto-creates topics.
+- Docs: `docs/connectors.md`, `docs/local-data.md` (also how to get an `oms-admin` token), `CLAUDE.md`.
+
+**oms-gateway** (new repo; `master` + `develop`, `develop` the default; `new-service` steps)
+- Routes, `oauth2Login` under `/auth/**`, `TokenRelay` on every route except the anonymous ones.
+- Spring Session in Redis; CSRF cookie repository; `/auth/me`.
+- `redirect-uri` set explicitly to `http://localhost:5173/auth/login/oauth2/code/{registrationId}` in the local profile. If the callback check still fails with Vite's proxy, oms-web PR 1 sets `changeOrigin: false` on `/auth/` (on the smoke list). Vite's `changeOrigin: true` (`vite.config.ts:18-19`) would otherwise make Spring build it from the proxied host.
+- `server.forward-headers-strategy`.
+- On `/v1/**`, a custom `ServerAuthenticationEntryPoint` that writes a 401 `ErrorResponse` (`HttpStatusServerEntryPoint` writes no body) instead of a redirect.
+- A failed token refresh never reaches that entry point: `TokenRelay` raises `ClientAuthorizationRequiredException` (turned into a 302 by `OAuth2AuthorizationRequestRedirectWebFilter`) or `ClientAuthorizationException`. A filter before `TokenRelay` on `/v1/**` catches both and answers the same 401 `ErrorResponse`; the §11 gateway test (never a 302 on `/v1/**`, also with an expired refresh token) covers it.
+- Deny `/internal/**`, `/actuator/**` and `/v1/store/admin/**`; remove `Cookie` and `X-XSRF-TOKEN`.
+- Its own `X-Request-Id` handling and redaction; no oms-core, because its `spring-webmvc` would stop Spring Cloud Gateway.
+- Timeouts as in §6.
+
+**stores-service**
+- **PR A** (`feature/store-members`)
+  - Domain: `MerchantMember`, the role and status types, `MerchantInvitation` (with the creator check of U12), exceptions.
+  - Application:
+    - `MerchantAccessPolicy` (U1, U2, U11, U12, U14 matrix);
+    - `CreateMerchantService` (merchant + OWNER + event);
+    - use cases: members, invitations, me, store list, assign-owner and transfer, republish;
+    - `OutboxEventHelper.createMerchantMemberChanged`.
+  - Persistence: V12 and V13.
+  - REST: controllers; a `SecurityConfig` with v1 `optional` and internal `open`.
+    - `authenticated-paths`: `/v1/store/me/**`, `/v1/store/merchants/*/members/**`, `/v1/store/merchants/*/invitations/**`, `/v1/store/invitations/**`, `/v1/store/admin/**`, and `GET /v1/store/merchants/*/stores`.
+    - The member policy and the `platform-admin` role are enforced from PR A on.
+    - Only the existing endpoints run in `optional` mode.
+  - `StoreExceptionHandler`: 503 `MEMBER_BUSY` with `Retry-After`.
+  - A new `integrationTest` suite (Testcontainers, as in `repos/inventory-service/build.gradle:99-131`).
+- **PR B** (`feature/store-members-enforce`, branched from `develop` after PR A is merged)
+  - v1 `enforce`, with the three anonymous GETs.
+  - The acting user in every command; the policy checked first, with the acting row locked `FOR SHARE` on writes.
+  - Product import is not transactional (stores `CLAUDE.md`): the acting row's `FOR SHARE` is taken inside each `TransactionTemplate` step. While a step holds it, an OWNER edit of that MANAGER answers 503 `MEMBER_BUSY` and a transfer 409.
+  - Registration requires a token.
+  - `ownerId` optional.
+  - A config test that the committed `application.yaml` is `enforce`.
+
+**order-service**
+- **PR A** (`feature/store-access-projection`): `coreVersion` 1.3.0; V6 and V7; message DTO, mapping, consumer, listener config; the DLT `NewTopic`; the non-retryable exceptions (mismatch, unknown role); the `StoreAccessRepository` port and JDBC adapter; the pool comment.
+- **PR B** (`feature/store-staff-auth`):
+  - starter and `SecurityConfig` (enforce / open);
+  - `StoreAccessGuard` in `StoreOrderQueryService`, `AcceptOrderService` and `RejectOrderService`;
+  - `actorUserId` through `OrderTransition`, `INSERT_HISTORY` and `OrderDecisionTransactions.reject`;
+  - `@CurrentUser` on the controller;
+  - management port 9068;
+  - OpenAPI bearer scheme.
+- **PR C** (open question 65): a client-credentials interceptor on the `order-quote` client's clone only (`StoresOrderQuoteClient.java:65`).
+  - The token is cached until 30 s before it expires.
+  - A fetch has a 2 s timeout inside the quote budget and runs outside any transaction.
+
+**inventory-service**
+- **PR A:** the projection and the actor column; the pool comments.
+- **PR B:**
+  - scoped controllers and use cases (`findByIdAndMerchantIdAndStoreId`);
+  - `GET /v1/inventory/inventories/{id}` removed: a removal, BREAKING under sa-api-design rule 8 and covered by U7, with no caller (`architecture/generated/oms-web.md:9-11`); fix the Seller Centre row of `integration.md` → *Front-end consumers* in the same PR;
+  - v1 `enforce`, with exactly these anonymous paths: `POST /v1/inventory/inventories/*` (old adjust), `GET /v1/inventory/inventories/stock-movements/*`, `GET /v1/inventory/inventories/products/*`;
+  - internal stays `open`.
+- **PR C:**
+  - after oms-web PR 2, remove the old adjust and stock-movements paths and their list entries;
+  - then internal `enforce` at step 14, after order-service PR C sends its token;
+  - **a go-live gate:** PR C must ship before D1 (PlaceCheckout on) and before any shared deployment.
+
+**oms-web**
+- **PR 1** (`feature/staff-sign-in` → `develop`)
+  - Vite proxies `/v1/` and `/auth/` to the gateway; Keycloak and Redis become required for dev.
+  - Add `/auth/` to `RESERVED_PREFIXES` (`src/shared/lib/paths.ts:4`).
+  - `client.ts`: send `X-XSRF-TOKEN` on POST and PUT; on 401, go to sign-in, once.
+  - `AuthPort` via `/auth/me`; a membership picker, with demo mode keeping the remembered stores (`shopDirectory.ts:40`); registration behind sign-in.
+  - `StoreOrderPort` and a Seller Centre orders page.
+  - Member and invitation pages; a 409 reloads the page.
+  - `ownerId` typed `string | null` (`src/adapters/http/stores/dto.ts:48`, `src/domain/store.ts:43`).
+  - The storefront's customer mock session is unchanged (open question 58).
+  - Docs: `docs/architecture.md` §4.3, §5, §7, §9 and the decisions log.
+- **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths.
+
+### 11. Test strategy
+
+**oms-core** (`ApplicationContextRunner`, one test configuration per mode)
+- enforce: 401 without a token.
+- optional: 200 without a token, 401 with an invalid one, the user resolved with a valid one.
+- An `authenticated-paths` entry: 401 without a token in **optional** mode.
+- An anonymous GET is 200 in enforce mode, while POST on the same path and an unlisted GET are 401.
+- A role path: 403 without `platform-admin`, 200 with it (`RealmRolesConverter`); 403, not 500, for a token with no `realm_access` claim.
+- A wrong audience on each chain is rejected.
+- The resolver without a principal gives 401, not 500.
+- A `FilteredClassLoader` without Spring Security starts.
+- `ErrorResponse` bodies carry `X-Request-Id`.
+- `UserId` and the MDC format.
+
+**Domain**
+- Each U1, U2, U11, U12 and U13 rule, positive and negative.
+- Reactivation; expiry and single use; transfer order (old OWNER REMOVED first, the new OWNER's store rows cleared, two snapshots).
+
+**Use cases** (Mockito, negative assertions)
+- A non-member: never `lockVisible`, never a transition, never an outbox row.
+- Every policy violation: never an update, never an outbox row.
+- A stale creator: 409, the invitation unchanged.
+- Republish skip path: two misses → no outbox row.
+- The deadline job passes a null user.
+
+**SQL and integration tests**
+- **stores-service** (new suite):
+  - V12 and V13; the composite foreign keys; the partial OWNER index; `owner_id` NULL accepted;
+  - a transfer where the new OWNER's id sorts below the old OWNER's;
+  - republish against an edit, in both orders;
+  - concurrent assign-owner;
+  - concurrent accepts; two users with the same code;
+  - an old-OWNER edit racing a transfer (M5): 404 or 403, nothing written;
+  - a transfer racing an accept by the same user: 409, no 500;
+  - an accept racing the OWNER shrinking the creator (U12);
+  - a MANAGER grant racing an OWNER shrink;
+  - a member-write lock timeout: 503 `MEMBER_BUSY`;
+  - **`EndpointAccessMatrixIT`:**
+    - MockMvc on the full context; it walks `RequestMappingHandlerMapping`;
+    - every `/v1/store/merchants/{m}/**` handler answers 404 to a non-member's token and writes nothing, except the three anonymous GETs;
+    - every handler also has an entry in an expected role table that mirrors §3, so a new handler without an entry fails the test.
+- **order-service:**
+  - `StoreAccessSqlIT`: versions, mismatch, remove then rejoin.
+  - `FlywayMigrationIT`: V6, and V7 with its CHECK.
+  - `StoreOrderTenancyIT`, extended: non-member, other store, removed member, OWNER; no history row and no outbox row in `WalSlot`.
+  - `StoreOrderConcurrencyIT` with two users.
+  - `AcceptDeadlineJobIT`: null user.
+- **inventory-service:**
+  - `MemberProjectionSqlIT`: versions, mismatch, rejoin.
+  - `StockSqlIT` and `StockConcurrencyIT`, extended.
+  - New paths with another store → 404, and no movement row.
+- **Both consumers:** `KafkaErrorHandlingConfigTest`, extended. A mismatch or an unknown role → DLT at once. Database down → retried without limit.
+
+**Controller slices**
+- Existing `@WebMvcTest` classes import the service's `SecurityConfig` and use `jwt()`.
+- New security slices: 401; wrong `iss` or `aud`; expired; no `sub`; 403 through each service's handler (not 500); the real anonymous lists, with inventory's 401 neighbour being a new scoped path without a token.
+- stores-service PR A slice: each new path is 401 without a token in optional mode.
+- The management-port matcher is tested with a MockMvc `RequestPostProcessor` that sets the local port (`sa-testing-strategy` rule 8). `CoreProfileConfigTest` asserts `management.server.port`.
+- Manual check: curl 9068 and 8068.
+
+**Contract:** byte-equal schema copies in order-service and inventory-service `src/contractTest`; stores-service validates with `networknt`.
+
+**Gateway:** token relay; no token on the anonymous routes; CSRF on POST; `/internal` denied; `Cookie` stripped; `/v1/**` with a failed session → 401 `ErrorResponse`, never a 302.
+
+**oms-web:** CSRF header; one 401 retry; nothing written to localStorage; picker, order and member mappers; `ownerId: null`; the architecture check.
+
+**Not automated** (smoke list):
+- Keycloak discovery and key rotation;
+- the sign-in round trip through Vite, checking the `redirect_uri`, and logout, checking that the gateway sets the post-logout URI to `http://localhost:5173/` explicitly (with Vite's `changeOrigin`, `{baseUrl}` would resolve to the gateway's own origin), and that the gateway uses its own session cookie name (cookies ignore ports on `localhost`);
+- getting an `oms-admin` token;
+- compaction (`kafka-configs --describe --entity-type topics --entity-name MerchantMemberChanged` shows `cleanup.policy=compact`);
+- the Debezium route ("Verify postgres-cdc");
+- the listener container settings.
+
+### 12. Rollout order
+
+1. Workspace docs PR: ADR 0008, the schema, `integration.md`, `domain-map.md`, `business-rules.md`. **Done.**
+2. development: Keycloak (with the `oms-admin` client) and the topic.
+3. oms-core 1.3.0, which the user merges. An rc first is optional.
+4. order-service PR A: the consumer, ahead of any producer.
+5. stores-service PR A: the producer. The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.
+6. order-service PR B, enforce / open. **This closes open question 72.**
+7. oms-gateway.
+8. oms-web PR 1.
+9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1.
+10. inventory-service PR A.
+11. inventory-service PR B.
+12. oms-web PR 2.
+13. inventory-service PR C, required before D1 and before any shared deployment.
+14. Open question 65: each caller sends a client token first, then each callee switches internal to `enforce`.
+
+Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN when not `enforce`, plus a config test), and `app.kafka.merchant-members.enabled`.
+
+### 13. Risks and open questions
+
+**Risks**
+- Revocation is eventual: the projection lag.
+- A lost event is repaired only by compaction plus republish.
+- The gateway is a single point of failure.
+- An IdP outage rejects waiting orders (U9) and, after D1, checkouts.
+- The old inventory adjust stays open until inventory PR C.
+- Merchants registered anonymously before stores PR B have no OWNER (local data).
+- `coreVersion` jumps: inventory 1.0.0 → 1.3.0 and stores 1.1.0 → 1.3.0 (`gradle.properties:3`).
+
+**Open questions this depends on**
+- **34:** rewritten in step 1. Anonymous storefront reads remain until BR-USR-05 (U8), and the inventory read still returns exact counts and `merchantId` (a BR-CAT-04 gap).
+- **58:** extended in step 1. The customer side, mapping `sub` to `CustomerId`. Not designed here. This work guarantees that `UserId` is the IdP subject.
+- **31:** drop `ownerId`.
+- **33:** rewritten in step 1; the per-user registration limit stays open there.
+- **57:** rewrite "auth does not exist yet"; upload URLs now need a MANAGER or OWNER.
+- **52:** closed by inventory PR C (the new movements path is paged, and the old one is removed).
+- **65:** closed by step 14.
+- **6:** closed by inventory PR C.
+- **17 and 70:** the alerts in §9.
+- **32 and 35:** unchanged.
+
+**New open questions:** recorded as open question 75 in step 1.
+
+**Doc drift found:**
+- The Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}`, which oms-web never calls.
+- order-service `application.yaml:74-75` leaves identity out of the D1 gates (ADR 0007 already includes it).
+
+### 14. Docs to update
+
+**Done in step 1:** `business-rules.md` (BR-MER-06..10, BR-USR-03/06/07, the BR-ORD-06/08 notes, the decided rows), ADR 0008,
+the schema, the planned `integration.md` row, `vision.md`, ADR 0007's D1 gate, ADR 0003, the two skill lines below and
+open questions 33, 34, 58, 65, 72 and 75.
+
+**Other workspace docs**
+- New flow: `flows/store-staff-access.md`.
+- `domain-map.md`.
+- `integration.md`:
+  - the order-service REST section and the Seller Centre and shopper rows of *Front-end consumers* (the shopper row must keep the U8 anonymous reads);
+  - the event row moves from Planned to built;
+  - Front-end consumers rows for `/v1/order`, `/auth` and the new inventory paths.
+- `flows/checkout-placement.md:34-35`.
+- `system-overview.md:85`.
+- `vision.md`: the roadmap.
+- `glossary.md`.
+- `delivery.md`: the new oms-gateway repo, its branches and CI.
+- `CLAUDE.md`: an `oms-gateway` row, and a note on system rule 4.
+- `repos.txt`.
+- Facts extraction for oms-gateway (`scripts/extract_facts.py:272` finds every `@SpringBootApplication`; check the generated file).
+
+**Skills and agents** (level 1, `docs-reviewer`)
+- `sa-multitenancy-security`: its `current-state.md`.
+- `sa-api-design`: user-scoped `/me/…` paths; its `current-state.md`.
+- `platform-expert` description.
+
+**Open questions and ADRs**
+- `open-questions.md`:
+  - delete 72 when order PR B merges, and change the "open question 72" sentence of `integration.md`'s order-service REST section in the same PR (`scripts/lint_workspace.py:163-168`);
+  - rewrite 31, 6 and 57;
+  - delete 52 and 65 when their steps ship.
+
+**Service repos**
+- Each service's `CLAUDE.md`.
+- oms-core `CLAUDE.md` package table.
+- oms-web `docs/architecture.md` (`:134, 146-150, 231, 234`).
+
+**Routing**
+
+| Repo | Branch | PR base |
+|---|---|---|
+| stores-service | `feature/store-members`, then `feature/store-members-enforce` | `develop` |
+| order-service | `feature/store-access-projection`, `feature/store-staff-auth`, then a PR C branch | `develop` |
+| inventory-service | PR A, B and C branches (`feature/…`) | `develop` |
+| oms-web | `feature/staff-sign-in`, then `feature/inventory-scoped-paths` | `develop` |
+| oms-core | `feat/security-support` | `master` (the user merges) |
+| development | `feat/identity` | `master` |
+| oms-workspace | `docs/…` per step | `master` |
+| oms-gateway | new repo | `develop` |
+
+### 15. Review
+
+Level 2 with `plan-reviewer`: 5 rounds, last verdict APPROVE. The edits after round 5 and U15 were not re-reviewed; each step's `/ship` plan review covers its detail.
+
+**Key files**
+- `repos/order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java`
+- `repos/order-service/src/main/java/com/dotran/oms/order/application/service/order/AcceptOrderService.java`
+- `repos/order-service/src/main/java/com/dotran/oms/order/infrastructure/config/KafkaErrorHandlingConfig.java`
+- `repos/order-service/src/main/resources/db/migration/V3__orders.sql`
+- `repos/oms-core/src/main/java/com/dotran/oms/core/rest/GlobalExceptionHandler.java`
+- `repos/oms-core/src/main/java/com/dotran/oms/core/mapper/IdMapper.java`
+- `repos/stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/dto/request/CreateStoreRequest.java`
+- `repos/stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/mapper/StoreRestMapper.java`
+- `repos/stores-service/src/main/java/com/dotran/oms/store/infrastructure/persistence/entity/StoreEntity.java`
+- `repos/stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/exception/StoreExceptionHandler.java`
+- `repos/inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/InventoryController.java`
+- `repos/development/docker/kafka/create-topics.sh`
+- `repos/oms-web/vite.config.ts`
+- `architecture/generated/stores-service.md`
+- `architecture/business-rules.md`
+
+---
+
