@@ -53,6 +53,11 @@
         ]
       },
       {
+        "image": "quay.io/keycloak/keycloak:26.8.2",
+        "name": "keycloak",
+        "ports": []
+      },
+      {
         "image": "postgres:16",
         "name": "postgres",
         "ports": [

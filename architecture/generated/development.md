@@ -15,6 +15,7 @@ Local setup only: this lists what the stack defines so it can be found. Nothing 
 | `kafka-connect` | built locally | 9084 |
 | `localstack` | localstack/localstack:3.8.1 | 4566-4597 |
 | `redis` | redis:7 | 6379 |
+| `keycloak` | quay.io/keycloak/keycloak:26.8.2 | – |
 | `postgres` | postgres:16 | 5432 |
 
 ## Topics created by `docker/kafka/create-topics.sh`
