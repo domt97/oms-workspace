@@ -558,7 +558,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - secrets only in `.example` files.
 - `create-topics.sh`:
   - add per-topic config: `MerchantMemberChanged` with `cleanup.policy=compact`;
-  - for an existing topic, read `cleanup.policy` and alter it to `compact` when it differs. Today the script fixes only `retention.ms` (`:52-60`), and the broker auto-creates topics.
+  - for an existing topic, read `cleanup.policy` and alter it to `compact` when it differs. Done: `ensure_topic` in `create-topics.sh` sets and corrects any config.
 - Docs: `docs/connectors.md`, `docs/local-data.md` (also how to get an `oms-admin` token), `CLAUDE.md`.
 
 **oms-gateway** (new repo; `master` + `develop`, `develop` the default; `new-service` steps)
@@ -710,7 +710,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 ### 12. Rollout order
 
 1. Workspace docs PR: ADR 0008, the schema, `integration.md`, `domain-map.md`, `business-rules.md`. **Done.**
-2. development: Keycloak (with the `oms-admin` client) and the topic.
+2. development: Keycloak (with the `oms-admin` client) and the topic. **Done.**
 3. oms-core 1.3.0, which the user merges. An rc first is optional.
 4. order-service PR A: the consumer, ahead of any producer.
 5. stores-service PR A: the producer. The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.

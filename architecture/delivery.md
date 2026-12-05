@@ -24,6 +24,8 @@ releasing oms-core.
   download the pinned `coreVersion` from GitHub Packages (ADR 0005). Building a service without `../oms-core` needs
   `gpr.user`/`gpr.key` (classic token, `read:packages`) in `~/.gradle/gradle.properties`.
 - Infra: `cd repos/development/docker && docker compose up -d`, then Terraform in `repos/development/docker/infra/local`.
+  Keycloak (sign-in, http://localhost:8180) needs up to a minute to become healthy; an optional git-ignored
+  `repos/development/docker/keycloak/secrets/keycloak.env` overrides its local secrets (`development` `docs/local-data.md`, *Keycloak*).
 - Service: `./gradlew bootRun --args='--spring.profiles.active=localdev'`. Swagger at `/swagger-ui.html`.
 - Web: Node 20.19+ or 22.12+; in `repos/oms-web` run `npm install`, then `npm run dev` → http://localhost:5173
   (Seller Centre `/seller`). It proxies to the services on 8048 / 8058. `npm run check` = typecheck + layer rule + tests.

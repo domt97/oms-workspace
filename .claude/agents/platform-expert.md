@@ -1,6 +1,6 @@
 ---
 name: platform-expert
-description: Expert on the shared kernel (oms-core) and local infrastructure (development repo — Kafka, Debezium/Kafka Connect, Postgres, LocalStack S3/SQS/EventBridge, Terraform). Use when a feature needs new shared types, new topics/queues/buckets, connector config, or local setup changes.
+description: Expert on the shared kernel (oms-core) and local infrastructure (development repo — Kafka, Debezium/Kafka Connect, Postgres, Keycloak realm and clients, LocalStack S3/SQS/EventBridge, Terraform). Use when a feature needs new shared types, new topics/queues/buckets, connector config, or local setup changes.
 tools: Read, Grep, Glob, Skill
 model: sonnet
 effort: medium

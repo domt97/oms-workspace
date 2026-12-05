@@ -6,14 +6,15 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 **Local infrastructure** (`development/docker/docker-compose.yml`)
-- LocalStack 3.8.1 with `SERVICES=s3,dynamodb,sqs,events`. DynamoDB is still started but **no service uses it** since merchants moved to Postgres (ADR 0003); do not add a dependency on it without a decision.
+- LocalStack 3.8.1 with `SERVICES=s3,dynamodb,sqs,events`; newer images are not free (open question 76). DynamoDB is still started but **no service uses it** since merchants moved to Postgres (ADR 0003); do not add a dependency on it without a decision.
 - Kafka 7.3.0 + ZooKeeper, Schema Registry, Kafka Connect (Debezium) on `:9084`, kafka-ui.
 - Postgres 16 with `wal_level=logical`.
 - Redis 7 — **no service uses it yet**.
+- Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008) — **no service uses it yet**.
 
 **Terraform** (`development/docker/infra/local/main.tf`; variables `profile` = `localdev`, `region` = `eu-west-1`, `localstack_endpoint`)
 - S3 bucket `${profile}-store-products`, with CORS for browser PUTs from `web_origins` (allowed headers `*`: LocalStack 3.8.1 rejects a named list sent without spaces) and a lifecycle rule deleting objects tagged `purpose=import-upload` after `import_upload_retention_days` (7).
-- aws provider pinned `< 5.86.0`: newer versions never finish creating the lifecycle rule against LocalStack 3.8.1.
+- aws provider pinned `< 5.86.0`: newer versions never finish creating the lifecycle rule against LocalStack 3.8.1 (open question 76).
 - Compose sets `S3_SKIP_SIGNATURE_VALIDATION=0`: LocalStack checks presigned URLs (ordinary signed requests are still not checked).
 - SQS `${profile}-reservation-expire-queue`, visibility 90 s, **no DLQ**.
 - EventBridge rule `${profile}-reservation-expire` with `rate(1 minute)`, targeting that queue, plus the queue policy that allows the rule.

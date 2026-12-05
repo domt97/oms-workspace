@@ -55,7 +55,9 @@
       {
         "image": "quay.io/keycloak/keycloak:26.8.2",
         "name": "keycloak",
-        "ports": []
+        "ports": [
+          "8180 (127.0.0.1 only)"
+        ]
       },
       {
         "image": "postgres:16",
@@ -120,6 +122,7 @@
       "CheckoutPlaced",
       "CheckoutRejected",
       "ConfirmStockReservation",
+      "MerchantMemberChanged",
       "PlaceCheckout",
       "ProductCreated",
       "ProductUpdated",
