@@ -305,7 +305,9 @@ inventory-service:
   - `active BOOLEAN`;
   - `version BIGINT CHECK (version >= 0)`;
   - `updated_at TIMESTAMPTZ`;
-  - unique `uk_store_access_user_merchant (user_id, merchant_id)`.
+  - unique `uk_store_access_user_merchant (user_id, merchant_id)`;
+  - named CHECKs: at most 100 stores; an active row has `all_stores` exactly for the OWNER; `all_stores` means an empty list; an inactive row has neither (`ck_store_access_*`).
+  - Rows are never deleted: a REMOVED member's row (and version) stops an older snapshot from restoring access.
 - `V7__order_transitions_actor_user.sql`:
   - `SET LOCAL lock_timeout = '5s'`;
   - add `actor_user_id VARCHAR(255) NULL` and `CONSTRAINT ck_order_transitions_actor_user CHECK (actor_user_id IS NULL OR actor = 'STORE')`.
@@ -409,11 +411,14 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **Consumers in order-service and inventory-service**
 - **Upsert:** one statement, `INSERT … ON CONFLICT (member_id) DO UPDATE … WHERE stored.version < EXCLUDED.version AND stored.merchant_id = EXCLUDED.merchant_id AND stored.user_id = EXCLUDED.user_id`, following `SpringDataProductCatalogVersionRepository.java:18-27`.
-- **No row updated** → re-read the row. An older or equal version → INFO, skip. A merchant or user mismatch → poison, sent to the DLT at once.
+- **No row updated** → re-read the row, still locked by the upsert. A merchant or user mismatch is checked first → poison, sent to the DLT at once. Then an older or equal version → INFO, skip.
+- **Shape** (the schema's `allOf`): an ACTIVE OWNER has `allStores: true` and no stores; an ACTIVE MANAGER or STAFF `allStores: false`; a REMOVED member `allStores: false` and no stores. Consumers refuse a wrong ACTIVE shape (DLT) but never refuse a REMOVED snapshot for its shape: it is stored with no stores.
+- **JSON types are checked**, never coerced (`"true"` is not a boolean).
 - A rejoin keeps its `memberId`, so it updates the existing row.
 - A unique violation on `(user_id, merchant_id)` is a `DataIntegrityViolation`: not retried, sent to the DLT (`KafkaErrorHandlingConfig.java:67-71`).
 - An unknown role → a new non-retryable exception, sent to the DLT at once.
 - A database that is down is retried without limit (`:66,109-113`). A tombstone is ignored with a WARN.
+- **A lock, statement or transaction timeout is also retried without limit on this topic** (a dead-lettered revocation would leave access open). One listener thread per instance, so a record in retry holds back that instance's other member updates: each failed attempt logs a WARN and counts `failed{kind}`. Classify by SQL state: Spring reports a lock timeout as `UncategorizedSQLException` (55P03).
 - **The DLT is shared.** Both services route a failure to `<topic>.DLT` (`KafkaErrorHandlingConfig.java:43-45`), so both write to `MerchantMemberChanged.DLT` and both declare it (1 partition, `app.kafka.dlt-replicas`). A replay filters on the `kafka_dlt-original-consumer-group` header.
 - **Settings:**
   - `app.kafka.merchant-members.enabled`, default true.
@@ -516,13 +521,13 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - One WARN for each 401, 403 or 503 `AUTH_UNAVAILABLE`: `requestId`, path, reason (`MISSING_TOKEN`, `INVALID_TOKEN`, `FORBIDDEN`, `KEYS_UNAVAILABLE`) and exception class, never the token.
 - One WARN for each failed signing-key fetch: host and exception class.
 - One INFO for each access denied as 404: `userId`, `merchantId`, `storeId`.
-- Consumer: INFO for each snapshot applied or skipped (`memberId`, `version`), WARN on a mismatch, ERROR when a record goes to the DLT.
+- Consumer: INFO for each snapshot applied or skipped (`memberId`, `version`), WARN for each failed delivery attempt, ERROR when a record goes to the DLT (a mismatch included). Never the member's user id.
 - A WARN at startup when a service runs in `optional` or `open` mode.
 - One INFO for each `INVITATION_INVALID`, with `invitationId` and the creator's `memberId`.
 
-**Metrics:** `order.security.denied{reason}` (from the `OmsSecurity` denial listener); `security.jwks.fetch.failures` (from `OmsSecurity#keyFetchFailures()`, failed key fetches since the last success) and `security.jwks.age` (`OmsSecurity#keysAge()`, information only: it also grows on an idle instance); `member.projection.applied` and `member.projection.skipped`; consumer lag; gateway sign-in and refresh failures.
+**Metrics:** `order.security.denied{reason}` (from the `OmsSecurity` denial listener); `security.jwks.fetch.failures` (from `OmsSecurity#keyFetchFailures()`, failed key fetches since the last success) and `security.jwks.age` (`OmsSecurity#keysAge()`, information only: it also grows on an idle instance); `order.access.projection.applied`, `.skipped` and `.failed{kind}` (inventory-service: its own prefix); consumer lag; gateway sign-in and refresh failures.
 
-**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; `security.jwks.fetch.failures` > 0 for 5 min; any denial with reason `KEYS_UNAVAILABLE`; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
+**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; `order.access.projection.failed` rising for 5 min; `security.jwks.fetch.failures` > 0 for 5 min; any denial with reason `KEYS_UNAVAILABLE`; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
 
 ### 10. Implementation plan per repo (domain → application → infrastructure → tests)
 
@@ -586,6 +591,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
     - use cases: members, invitations, me, store list, assign-owner and transfer, republish;
     - `OutboxEventHelper.createMerchantMemberChanged`.
   - Persistence: V12 and V13.
+  - Event: emits exactly the shape in the schema's `allOf` (an ACTIVE OWNER with `allStores: true` and no stores, an ACTIVE MANAGER or STAFF with `allStores: false`, a REMOVED member with its last role, `allStores: false` and no stores); a contract test with an ACTIVE OWNER, an ACTIVE MANAGER and a REMOVED old OWNER. When the schema's description changes ("Published by stores-service"), re-copy it byte-equal into order-service and inventory-service (`src/contractTest`).
   - REST: controllers; a `SecurityConfig` with v1 `optional` and internal `open`.
     - `authenticated-paths`: `/v1/store/me/**`, `/v1/store/merchants/*/members/**`, `/v1/store/merchants/*/invitations/**`, `/v1/store/invitations/**`, `/v1/store/admin/**`, and `GET /v1/store/merchants/*/stores`.
     - The member policy and the `platform-admin` role are enforced from PR A on.
@@ -605,8 +611,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR A** (`feature/store-access-projection`): `coreVersion` 1.3.0; V6 and V7; message DTO, mapping, consumer, listener config; the DLT `NewTopic`; the non-retryable exceptions (mismatch, unknown role); the `StoreAccessRepository` port and JDBC adapter; the pool comment.
 - **PR B** (`feature/store-staff-auth`):
   - starter and `SecurityConfig` (enforce / open);
-  - `StoreAccessGuard` in `StoreOrderQueryService`, `AcceptOrderService` and `RejectOrderService`;
-  - `actorUserId` through `OrderTransition`, `INSERT_HISTORY` and `OrderDecisionTransactions.reject`;
+  - `StoreAccessGuard` in `StoreOrderQueryService`, `AcceptOrderService` and `RejectOrderService`; it reads `store_access` by `(user_id, merchant_id)` **without a row lock** (a `FOR SHARE` under staff polling would make the consumer's upsert time out);
+  - `actorUserId` through `OrderTransition`, `INSERT_HISTORY` and `OrderDecisionTransactions.reject` (NULL for SYSTEM rows: `ck_order_transitions_actor_user`; a future customer cancel, Q-A, that records a customer subject must relax that CHECK);
   - `@CurrentUser` on the controller;
   - management port 9068;
   - OpenAPI bearer scheme.
@@ -718,7 +724,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 1. Workspace docs PR: ADR 0008, the schema, `integration.md`, `domain-map.md`, `business-rules.md`. **Done.**
 2. development: Keycloak (with the `oms-admin` client) and the topic. **Done.**
-3. oms-core 1.3.0, which the user merges. An rc first is optional.
+3. oms-core 1.3.0, which the user merges. An rc first is optional. **Done.**
 4. order-service PR A: the consumer, ahead of any producer.
 5. stores-service PR A: the producer. The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.
 6. order-service PR B, enforce / open. **This closes open question 72.**
