@@ -5,18 +5,19 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 
 ## Store context — `stores-service`
 
-**Owns:** merchants (seller self-registration), their stores and own product catalog.
+**Owns:** merchants (seller self-registration), their members (who may act for which stores, ADR 0008), their stores and own product catalog.
 
 | Aggregate | Holds | Tables |
 |-----------|-------|--------|
 | `Merchant` | seller company: `code` (letters and digits, unique, case-insensitive), `name`, status (`ACTIVE`, `SUSPENDED`) | `merchants` |
+| `MerchantMember` | a user's membership of a merchant: `user_id` (IdP subject), role (`OWNER`, `MANAGER`, `STAFF`), status (`ACTIVE`, `REMOVED`; rows never deleted, a rejoin keeps the id), `version`, the stores a MANAGER/STAFF holds (the current set only); at most one ACTIVE OWNER per merchant | `merchant_members`, `merchant_member_stores` |
 | `Store` | belongs to a merchant (`merchant_id` FK); status (`ACTIVE`, `INACTIVE`, `SUSPENDED`, `CLOSED`), `StoreConfig`, `Address`, `BusinessHour[]` | `stores`, `store_addresses`, `store_configs`, `store_business_hours` |
 | `StoreAvailability` | forced open/close windows | `store_availability` |
 | `StoreProduct` | product (`DRAFT`, `ACTIVE`, `INACTIVE`), `ProductSku[]` (price, dimensions), `ProductImage[]` | `store_products`, `product_skus`, `product_images` |
 | `StoreCollection` | merchandising group, list of `ProductId` | `store_collections`, `product_collections` |
-| Outbox | `ProductCreated` / `ProductUpdated`; `id` = payload `eventId`, JSONB `payload` and `correlation_context`; rows inserted and deleted in the same transaction, so the table is always empty and Debezium publishes from the WAL; `store.debezium_heartbeat` is a table of the connector setup (no merchant data, not Flyway) | `outbox_events` |
+| Outbox | `ProductCreated` / `ProductUpdated` / `MerchantMemberChanged`; `id` = payload `eventId`, JSONB `payload` and `correlation_context`; rows inserted and deleted in the same transaction, so the table is always empty and Debezium publishes from the WAL; `store.debezium_heartbeat` is a table of the connector setup (no merchant data, not Flyway) | `outbox_events` |
 
-**Publishes:** `ProductCreated` (on create and on Excel import, `version` 0) and `ProductUpdated` (update-product PUT). Tables: `store_products.version`, `product_skus.store_id` / `removed_at`, `UNIQUE (store_id, sku)`.
+**Publishes:** `ProductCreated` (on create and on Excel import, `version` 0), `ProductUpdated` (update-product PUT) and `MerchantMemberChanged` (every member write: registration with a token, admin assign/transfer, republish). Tables: `store_products.version`, `product_skus.store_id` / `removed_at`, `UNIQUE (store_id, sku)`.
 **Consumes:** nothing yet.
 **Internal API:** `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` for order-service (read-only: store, merchant status, open now from `Store.openAt`, SKU prices; `integration.md` → *Planned synchronous calls*).
 **Outbound ports (not implemented yet):** `InventoryServiceClient.checkItemDetail`, `PromotionServiceClient`.

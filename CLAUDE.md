@@ -10,7 +10,7 @@ repo into `repos/` so Claude can reason about the whole system.
 
 | Repo | Path | Role | Port |
 |------|------|------|------|
-| `stores-service` | `repos/stores-service` | Store bounded context: merchants (seller self-registration), stores, own products (SKU, images), collections, business hours, availability. Publishes `ProductCreated` and `ProductUpdated` via outbox. | 8048 |
+| `stores-service` | `repos/stores-service` | Store bounded context: merchants and their members (ADR 0008), stores, own products (SKU, images), collections, business hours, availability. Publishes `ProductCreated`, `ProductUpdated`, `MerchantMemberChanged` via outbox. | 8048 |
 | `inventory-service` | `repos/inventory-service` | Inventory bounded context: stock per (store, SKU), reservations, stock movement audit. | 8058 |
 | `order-service` | `repos/order-service` | Order context (ADR 0007): checkout intake and placement, one order per store, the stock saga with inventory (ADR 0006), store accept/reject. `PlaceCheckout` off until the go-live gates (D1). | 8068 |
 | `oms-core` | `repos/oms-core` | Shared kernel, published to GitHub Packages by version (services pin `coreVersion`; composite build locally, ADR 0005): typed IDs, `AggregateRoot`, `Money`/`Address`, exceptions, `@UseCase`/`@WebAdapter`/`@PersistenceAdapter`, S3, Excel import template. | – |

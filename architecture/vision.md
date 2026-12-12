@@ -70,7 +70,7 @@ Original evidence for the "on-demand, store-fulfilled" reading: `StoreConfig` ha
 | Discovery / search | planned (read model) | later (Q30) | search index of stores and products across merchants | — | catalog and store events |
 | Settlement | planned (mock payouts) | later (Q29) | per-merchant balance, commission, payouts | — | order and payment events |
 | Notification | planned | planned | templates, delivery log | — | all customer-facing events |
-| Merchant | inside `stores-service` (Postgres `merchants`) | built: self-registration API, status; members, invitations and roles decided (ADR 0008), not built | `Merchant`; `MerchantMember` (user, role OWNER/MANAGER/STAFF, stores), invitations | *proposed*: `MerchantStatusChanged`; decided: `MerchantMemberChanged` | — |
+| Merchant | inside `stores-service` (Postgres `merchants`) | built: self-registration API, status, members with the OWNER (registration, admin assign/transfer, `MerchantMemberChanged`); invitations and the MANAGER/STAFF roles decided (ADR 0008), not built | `Merchant`; `MerchantMember` (user, role OWNER/MANAGER/STAFF, stores), invitations | *proposed*: `MerchantStatusChanged`; decided: `MerchantMemberChanged` | — |
 | Identity | Keycloak (ADR 0008), browser sign-in through `oms-gateway` | decided, not built | user accounts; tokens carry only the user (`sub`), plus the `platform-admin` role; merchant access comes from stores-service's membership, not from token claims; customer side not designed (open question 58) | — | — |
 
 **Growth path for market, merchant and people** (each step only adds; nothing is rebuilt):
