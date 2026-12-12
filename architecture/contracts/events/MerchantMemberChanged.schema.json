@@ -11,16 +11,30 @@
     "merchantId": { "type": "string", "format": "uuid", "description": "Never changes for a member." },
     "memberId": { "type": "string", "format": "uuid", "description": "Stable per (merchant, user): a removed member who rejoins keeps it." },
     "userId": { "type": "string", "minLength": 1, "maxLength": 255, "description": "The IdP subject (BR-USR-07). Never changes for a member." },
-    "role": { "enum": ["OWNER", "MANAGER", "STAFF"] },
-    "allStores": { "type": "boolean", "description": "True for the OWNER (all stores of the merchant, BR-MER-10); then storeIds is empty." },
+    "role": { "enum": ["OWNER", "MANAGER", "STAFF"], "description": "For a REMOVED member: the last role it had." },
+    "allStores": { "type": "boolean", "description": "True for an ACTIVE OWNER (all stores of the merchant, BR-MER-10); then storeIds is empty. False otherwise, also for a REMOVED member." },
     "storeIds": {
       "type": "array",
-      "description": "The stores a MANAGER or STAFF member holds. Empty for the OWNER, and for a member with no store (no store access, BR-MER-07).",
+      "description": "The stores an ACTIVE MANAGER or STAFF member holds. Empty for the OWNER, for a member with no store (no store access, BR-MER-07) and for a REMOVED member.",
       "maxItems": 100,
       "uniqueItems": true,
       "items": { "type": "string", "format": "uuid" }
     },
-    "status": { "enum": ["ACTIVE", "REMOVED"], "description": "REMOVED: no access at all." },
+    "status": { "enum": ["ACTIVE", "REMOVED"], "description": "REMOVED: no access at all. Consumers ignore allStores and storeIds when the status is REMOVED." },
     "version": { "type": "integer", "minimum": 0, "description": "The committed version of the member row: 0 when created, strictly increasing per member." }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["status", "role"], "properties": { "status": { "const": "ACTIVE" }, "role": { "const": "OWNER" } } },
+      "then": { "properties": { "allStores": { "const": true }, "storeIds": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "required": ["status", "role"], "properties": { "status": { "const": "ACTIVE" }, "role": { "enum": ["MANAGER", "STAFF"] } } },
+      "then": { "properties": { "allStores": { "const": false } } }
+    },
+    {
+      "if": { "required": ["status"], "properties": { "status": { "const": "REMOVED" } } },
+      "then": { "properties": { "allStores": { "const": false }, "storeIds": { "maxItems": 0 } } }
+    }
+  ]
 }
