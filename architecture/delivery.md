@@ -47,9 +47,9 @@ releasing oms-core.
   4. the service PR sets `coreVersion=X.Y.Z` (no `v`; `core-pin` green) and is merged.
   A service PR whose pinned version is not published yet has a red `test`: never merge it before the Publish run is green.
   Breaking change in oms-core = MAJOR version (oms-core `README.md`).
-- **inventory-service** and **order-service** also have a job **`Integration tests`** (`./gradlew integrationTest`: Testcontainers Postgres on the
-  runner's Docker; native SQL, constraints, locks, races; order-service so far only checks its Flyway setup). It is not a required check yet. Everything else is unit tests
-  only (no Docker): Debezium and Kafka behaviour, and stores-service SQL, stay manual checks.
+- **inventory-service**, **order-service** and **stores-service** also have a job **`Integration tests`** (`./gradlew integrationTest`: Testcontainers Postgres on the
+  runner's Docker; native SQL, constraints, locks, races; stores-service so far covers its member tables, the rest of its SQL is not). It is not a required check yet. Everything else is unit tests
+  only (no Docker): Debezium and Kafka behaviour stay manual checks.
 - **oms-workspace:** `Script tests` runs the unit tests (`python3 -m unittest discover -s scripts/tests`: the facts
   extractor, the git guard hook, the lint) and then `python3 scripts/lint_workspace.py` on PRs that touch `scripts/`,
   `.claude/`, `architecture/`, `CLAUDE.md` or `README.md`. The lint fails on a reference to a rule, skill, file or open
