@@ -122,7 +122,7 @@ Adjacent holes closed in the same plan:
 ### 3. Contract changes
 
 **REST: order-service** (`architecture/generated/order-service.md:9-12`)
-- All 4 endpoints need a token. Without one: 401 `ErrorResponse`, code `UNAUTHENTICATED`.
+- All 4 endpoints need a token. Without one: 401 `ErrorResponse`, code `UNAUTHENTICATED`. When the service has no usable signing key (Keycloak down and none loaded yet): 503, code `AUTH_UNAVAILABLE`, with `Retry-After` (oms-core 1.3.0, every secured endpoint of every service).
 - No access gives 404 "Order not found", the same answer as a missing order (`StoreOrderQueryService.java:29`, `OrderExceptionHandler.java:69-74`).
 - The list for a non-member becomes **404 instead of an empty 200** (`integration.md`, order-service REST section; `StoreOrderController.java:63-64`). This is BREAKING, approved under U7, and nothing calls these endpoints today.
 - Response bodies do not change.
@@ -450,7 +450,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 | Dependency | What happens | Behaviour | Recovery / how we notice |
 |---|---|---|---|
-| IdP | Down | No sign-in or refresh; staff get 401 within 5 min. Services keep validating with the cached keys. Waiting orders are rejected ACCEPT_TIMEOUT (U9) | IdP high availability; alert on gateway sign-in and refresh failures |
+| IdP | Down | No sign-in or refresh; staff get 401 within 5 min. Services keep validating with the keys they loaded, for up to 65 min (5 min cache + 1 h outage tolerance) and retry the key fetch at most every 30 s. An instance that has no keys yet (started during the outage) answers 503 `AUTH_UNAVAILABLE` with `Retry-After`. Waiting orders are rejected ACCEPT_TIMEOUT (U9) | IdP high availability; alert on gateway sign-in and refresh failures, on `security.jwks.fetch.failures` > 0 for 5 min and on denials with reason `KEYS_UNAVAILABLE` |
 | IdP (service tokens) | Down | order-service caches its `order-quote` client token until 30 s before it expires. A token fetch has a 2 s timeout, counted inside the 20 s quote budget. Once the cached token expires, quotes fail and checkouts get `STORE_UNAVAILABLE` (only relevant after D1, PlaceCheckout on) | IdP high availability |
 | Gateway | Down | Seller Centre and storefront APIs are down | Two or more instances; sessions in Redis |
 | Redis | Down | Sessions cannot be read → 401 or 5xx at the gateway | Redis high availability |
@@ -472,7 +472,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - A `sub` longer than 64 characters, containing `@` or containing control characters is not logged. A `sub` longer than 255 → 401.
 - A cold projection: 404 for everyone until it has caught up.
 - `VITE_API_BASE_URL` must stay empty, i.e. same origin (`.env.example:6-7`).
-- Keycloak key rotation is picked up by refetching the JWKS when an unknown key id arrives.
+- Key rotation: a service fetches the keys at most once per 30 s, so a token signed with a key it has not fetched yet gets 401 until its next fetch. Rule: add the new key in Keycloak at a lower priority than the active one, wait at least 10 minutes, then raise its priority; keep the old key enabled (passive) for at least the access-token lifespan before disabling it (oms-core `README.md`, *Security*).
 - Create-store without `ownerId` → 201, with `ownerId: null` in the response.
 
 ### 7. Volume and performance (estimates)
@@ -513,39 +513,44 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 ### 9. Observability
 
 **Logs**
-- One WARN for each 401 or 403: `requestId`, path and reason class, never the token.
+- One WARN for each 401, 403 or 503 `AUTH_UNAVAILABLE`: `requestId`, path, reason (`MISSING_TOKEN`, `INVALID_TOKEN`, `FORBIDDEN`, `KEYS_UNAVAILABLE`) and exception class, never the token.
+- One WARN for each failed signing-key fetch: host and exception class.
 - One INFO for each access denied as 404: `userId`, `merchantId`, `storeId`.
 - Consumer: INFO for each snapshot applied or skipped (`memberId`, `version`), WARN on a mismatch, ERROR when a record goes to the DLT.
 - A WARN at startup when a service runs in `optional` or `open` mode.
 - One INFO for each `INVITATION_INVALID`, with `invitationId` and the creator's `memberId`.
 
-**Metrics:** `order.security.denied{reason}`; `member.projection.applied` and `member.projection.skipped`; consumer lag; gateway sign-in and refresh failures.
+**Metrics:** `order.security.denied{reason}` (from the `OmsSecurity` denial listener); `security.jwks.fetch.failures` (from `OmsSecurity#keyFetchFailures()`, failed key fetches since the last success) and `security.jwks.age` (`OmsSecurity#keysAge()`, information only: it also grows on an idle instance); `member.projection.applied` and `member.projection.skipped`; consumer lag; gateway sign-in and refresh failures.
 
-**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
+**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; `security.jwks.fetch.failures` > 0 for 5 min; any denial with reason `KEYS_UNAVAILABLE`; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
 
 ### 10. Implementation plan per repo (domain → application → infrastructure → tests)
 
 **oms-core** (`feat/security-support` → `master`; the user merges release 1.3.0)
-1. `domain/id/UserId`.
+1. `domain/id/UserId`; JSON is a plain string, as in the `MerchantMemberChanged` contract.
 2. Two new exceptions, both mapped **inside** `GlobalExceptionHandler` and logged at WARN without a stack trace:
    - `exception/ForbiddenException extends BusinessException`, code `FORBIDDEN` → 403;
    - `exception/UnauthenticatedException`, code `UNAUTHENTICATED` → 401. `CurrentUserArgumentResolver` throws it when there is no principal.
    - No Spring Security exception is ever thrown inside MVC: there is no `@PreAuthorize`, and roles are checked only in the filter chain.
-3. `MdcKeys.USER_ID` as a plain constant, plus a default field with no sources and `propagate=false`.
+3. `MdcKeys.USER_ID`, a reserved key with a fixed pattern, no sources and `propagate=false`.
 4. `security/*`: plain classes, never beans.
-   - `OmsSecurity.configure(HttpSecurity, OmsSecurityProperties)` takes:
+   - `OmsSecurity`: one immutable object per service, declared by the service as a bean with
+     `OmsSecurity.builder(props).denialListener(...).build()`. Its methods `internalChain`, `v1Chain` and `otherChain` build
+     the service's three `@Order`ed chains. `otherChain` denies every path it does not list, so a forgotten chain is closed.
+     `OmsSecurityProperties` (`oms.security.*`) holds:
      - `v1-mode` (`enforce` or `optional`) and `internal-mode` (`enforce` or `open`), both defaulting to enforce;
      - `anonymous-paths`: method + Ant pattern; a token that is present is still validated;
      - `authenticated-paths`: these need a token in **every** mode (M1);
      - `role-paths`, e.g. `/v1/store/admin/** → platform-admin`, checked with `hasAuthority('ROLE_platform-admin')` in the chain (the converter adds the `ROLE_` prefix); `/admin/**` also requires `azp = oms-admin`;
-     - `roles-claim`, default `realm_access.roles`.
-     - It also sets the issuer and one audience validator per chain, permits `/error`, and permits the docs according to `public-docs`.
+     - `roles-claim`, default `realm_access.roles`; `public-docs` (default off) and `other-permit-paths`.
+     - The issuer and one audience validator per chain; `/error` is permitted.
+   - `OmsTokenKeys`: the signing keys, our own code (the nimbus-jose-jwt 9.24 of Boot 3.2.3 has no fetch rate limit). At most one fetch per 30 s per instance, 3 s per download, 5 min cache, 1 h outage tolerance; requests with usable keys never wait. No usable key → 503 `AUTH_UNAVAILABLE`; an unknown key id with keys loaded → 401.
    - `RealmRolesConverter`: Spring's default `JwtGrantedAuthoritiesConverter` reads only `scope`/`scp`, so this one is wired as the `JwtAuthenticationConverter`'s authorities converter. A token without `realm_access` (every gateway and service token: the realm maps `platform-admin` only into `oms-admin` tokens) gives no authorities, never an error.
-   - `ErrorResponseAuthenticationEntryPoint`, `ErrorResponseAccessDeniedHandler`, `AudienceValidator`, `CurrentUserArgumentResolver`.
+   - One error handler for 401, 403 and 503 (`ErrorResponse` written with the application's `ObjectMapper`), `AudienceValidator`, `SubjectValidator`, `CurrentUserArgumentResolver`.
    - `UserIdMdcFilter`: **not a bean**, added only through `addFilterAfter(BearerTokenAuthenticationFilter)`. As a bean, Boot would also register it in the servlet chain.
-   - A helper for the client-credentials interceptor.
-5. Spring Security stays `compileOnly`. An `implementation` dependency would reach every service's runtime classpath (`build.gradle:36-38`).
-6. Semver: only additions; nothing is active unless a service adds the starter and calls the helper → MINOR (`README.md:55-56`). The user confirms the bump in the PR.
+   - No client-credentials helper: its only caller is order-service's `order-quote` client, so it lives there (order-service PR C).
+5. Spring Security stays `compileOnly`. An `implementation` dependency would reach every service's runtime classpath (`build.gradle:36-38`). A service that uses it adds the resource-server starter and excludes `UserDetailsServiceAutoConfiguration`.
+6. Semver: 1.3.0, MINOR. Reserving the MDC key `userId` is startup validation the semver table calls MAJOR; accepted as MINOR by the owner because no service configures `userId` (README exception note).
 7. `CLAUDE.md`: add the `security` package to the package table.
 
 **development** (`feat/identity` → `master`)
@@ -590,7 +595,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR B** (`feature/store-members-enforce`, branched from `develop` after PR A is merged)
   - v1 `enforce`, with the three anonymous GETs.
   - The acting user in every command; the policy checked first, with the acting row locked `FOR SHARE` on writes.
-  - Product import is not transactional (stores `CLAUDE.md`): the acting row's `FOR SHARE` is taken inside each `TransactionTemplate` step. While a step holds it, an OWNER edit of that MANAGER answers 503 `MEMBER_BUSY` and a transfer 409.
+  - Product import is not transactional (stores `CLAUDE.md`): the acting row's `FOR SHARE` is taken inside each `TransactionTemplate` step.
+  - `ImportProductService` turns every `BusinessException` into a FAILED import with 200 (`ImportProductService.java:148-176`); `ForbiddenException` extends it, so the per-step membership re-check must rethrow `ForbiddenException` and `NotFoundException`. While a step holds it, an OWNER edit of that MANAGER answers 503 `MEMBER_BUSY` and a transfer 409.
   - Registration requires a token.
   - `ownerId` optional.
   - A config test that the committed `application.yaml` is `enforce`.
@@ -624,7 +630,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR 1** (`feature/staff-sign-in` → `develop`)
   - Vite proxies `/v1/` and `/auth/` to the gateway; Keycloak and Redis become required for dev.
   - Add `/auth/` to `RESERVED_PREFIXES` (`src/shared/lib/paths.ts:4`).
-  - `client.ts`: send `X-XSRF-TOKEN` on POST and PUT; on 401, go to sign-in, once.
+  - `client.ts`: send `X-XSRF-TOKEN` on POST and PUT; on 401, go to sign-in, once. A 503 `AUTH_UNAVAILABLE` is "try again later", never a sign-in.
   - `AuthPort` via `/auth/me`; a membership picker, with demo mode keeping the remembered stores (`shopDirectory.ts:40`); registration behind sign-in.
   - `StoreOrderPort` and a Seller Centre orders page.
   - Member and invitation pages; a 409 reloads the page.
@@ -635,7 +641,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 ### 11. Test strategy
 
-**oms-core** (`ApplicationContextRunner`, one test configuration per mode)
+**oms-core** (a Spring web context per configuration with MockMvc and `springSecurity()`; `WebApplicationContextRunner` for the no-Spring-Security check)
 - enforce: 401 without a token.
 - optional: 200 without a token, 401 with an invalid one, the user resolved with a valid one.
 - An `authenticated-paths` entry: 401 without a token in **optional** mode.
@@ -644,6 +650,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - A wrong audience on each chain is rejected.
 - The resolver without a principal gives 401, not 500.
 - A `FilteredClassLoader` without Spring Security starts.
+- Signing keys (served by a local HTTP server): Keycloak down after a load → 200; down with nothing loaded → every request 503, none 401; unknown key ids → every one 401 with at most one fetch per 30 s; a stalling server → requests end within about 3 s.
 - `ErrorResponse` bodies carry `X-Request-Id`.
 - `UserId` and the MDC format.
 
@@ -700,7 +707,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 **oms-web:** CSRF header; one 401 retry; nothing written to localStorage; picker, order and member mappers; `ownerId: null`; the architecture check.
 
 **Not automated** (smoke list):
-- Keycloak discovery and key rotation;
+- Keycloak discovery, and key rotation done with the rule in §6 (no 401);
 - the sign-in round trip through Vite, checking the `redirect_uri`, and logout, checking that the gateway sets the post-logout URI to `http://localhost:5173/` explicitly (with Vite's `changeOrigin`, `{baseUrl}` would resolve to the gateway's own origin), and that the gateway uses its own session cookie name (cookies ignore ports on `localhost`);
 - getting an `oms-admin` token;
 - compaction (`kafka-configs --describe --entity-type topics --entity-name MerchantMemberChanged` shows `cleanup.policy=compact`);
