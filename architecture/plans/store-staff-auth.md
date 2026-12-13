@@ -150,7 +150,7 @@ Adjacent holes closed in the same plan:
     - already accepted → 409 `INVITATION_USED`;
     - already an active member → 409 `ALREADY_MEMBER`;
     - creator no longer entitled → 409 `INVITATION_INVALID`, and the invitation stays PENDING (U12);
-    - `MEMBER_CHANGED`: under the row lock a reactivation's guard cannot miss, so whether this code stays (and what "stale" means) is decided in the A2 plan.
+    - (No `MEMBER_CHANGED`: the accepter's row is locked before it is read and the client sends no version, so a reactivation cannot be stale; a lock wait that runs out is 503 `MEMBER_BUSY`.)
 - Admin endpoints: require the `platform-admin` role from an `oms-admin` token (T9). They are not routed by the gateway and are called directly inside the network.
   - `POST /v1/store/admin/merchants/{m}/owner {userId}`: assigns an OWNER when there is none, or transfers ownership.
     - On a transfer, the old OWNER becomes REMOVED (U10). The new OWNER's `merchant_member_stores` rows are deleted, and the new OWNER's event carries `allStores=true, storeIds=[]`.
@@ -290,7 +290,8 @@ inventory-service:
   - `expires_at` (+7 days);
   - `created_by_member_id`, a foreign key to `(id, merchant_id)` of `merchant_members`;
   - `accepted_by_user_id`;
-  - timestamps.
+  - `revoked_by_member_id` (who revoked it), a foreign key to `(id, merchant_id)` of `merchant_members`;
+  - timestamps; rows are kept (history, no purge).
 - New table `merchant_invitation_stores`, with composite foreign keys.
 - No email is stored.
 
@@ -380,7 +381,7 @@ sequenceDiagram
 - A writer that holds the row lock cannot miss its own guard (republish and every other writer lock the row first): there the guard is an assertion (500 if it ever fires).
 - **Member edit:** the `PUT` carries the version the client saw, so a stale one is a 409 (code decided in A3). A background republish can cause one; oms-web reloads the member.
 - **Republish:** one transaction per member; a member whose lock wait runs out **stops the call** with the cursor before it (`{published, nextCursor, busy}`), so no member is passed over.
-- **Accept that reactivates a member:** the row is locked first and decided as locked; whether a 409 `MEMBER_CHANGED` remains possible is decided in the A2 plan (the invitation stays PENDING whenever the accept fails, the transaction rolls back).
+- **Accept that reactivates a member:** the row is locked first and decided as locked, so its guard cannot miss (an assertion, as everywhere); there is no `MEMBER_CHANGED` code. The invitation stays PENDING whenever an accept fails (the transaction rolls back).
 - **Assign-owner or transfer:** a 23505 on the target (for example, the same user's accept committed meanwhile) → 409 `OWNER_CONFLICT`, everything rolled back. Lock waits that run out (55P03, 40P01, 57014, transaction timeout) → 503 `MEMBER_BUSY` in every member write.
 
 **Transfer (U10)**
@@ -443,9 +444,11 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 | Two consumer instances, a rebalance, redelivery | One key per partition; strict version guard |
 | Republish against a live edit | The row lock serialises them; whichever waits works on the committed row (republish publishes the edited state at version + 1). A lock wait that runs out stops republish with the cursor kept (`busy`), or gives the edit 503 `MEMBER_BUSY` |
 | Concurrent assign-owner or transfer | Merchant row `FOR NO KEY UPDATE` serialises them: the second sees the first's OWNER and transfers again (both 200), or writes nothing when both name the same user; the partial unique index is a backstop → at most one OWNER |
-| An old OWNER's edit or invitation racing a transfer (M5) | Acting row `FOR SHARE` against the transfer's `FOR NO KEY UPDATE` (they conflict), then a re-check under the lock: the old OWNER gets 404 or 403 and nothing is written; or the edit commits first and the transfer follows |
+| An acting member's write (an old OWNER's or a MANAGER's edit, invite or revoke) racing a transfer or an edit of that member (M5) | Acting row `FOR SHARE` against the other's `FOR NO KEY UPDATE` (they conflict), then a re-check under the lock: the actor, now REMOVED or changed, gets 404 or 403 and nothing is written; or the actor's write commits first and the other follows |
 | A transfer racing an invitation accept by the same user | Unique `(merchant_id, user_id)` → the loser gets 409 (assign-owner maps any 23505 to 409; accept answers `ALREADY_MEMBER`) |
-| One user accepts two invitations to the same merchant | Unique key + `saveAndFlush` → 409; a reactivation goes through the version guard |
+| One user accepts two invitations to the same merchant | Unique `(merchant_id, user_id)` → the second insert waits, then 23505 → 409 `ALREADY_MEMBER`; with a REMOVED row, its row lock → the second sees ACTIVE → 409 `ALREADY_MEMBER` |
+| Revoke vs revoke, revoke vs accept | Invitation row `FOR UPDATE` first; the second sees the final status (200 nothing written, or 404/409) |
+| Republish vs invite or revoke | Republish's `FOR NO KEY UPDATE` on the actor waits on its `FOR SHARE` (≤ 2 s, then republish stops `busy`), or the reverse (503) |
 | Two users accept the same code | Invitation row lock + PENDING guard → one succeeds, the other gets 409 `INVITATION_USED` |
 | An invitation accept while the OWNER removes stores from the creator (U12) | Creator row `FOR SHARE` + re-check → 409 `INVITATION_INVALID`, invitation stays PENDING |
 | A MANAGER grants stores while the OWNER shrinks that MANAGER's stores | Both member rows locked in id order |
@@ -586,8 +589,9 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 **stores-service**
 - **PR A is shipped in three slices** (decided 2026-12-12), each merged and green before the next:
   - **A1** (`feature/store-members`): coreVersion 1.3.0; Spring Security (v1 `optional`, internal `open`; `/me/**`, `GET …/merchants/*/stores` and `/admin/**` need a token); V12; `MerchantMember` with the OWNER only (registration with a token, admin assign/transfer, republish); `GET /me/memberships`, `GET …/merchants/{m}/stores`; the event; the first `@WebMvcTest`, contract and `integrationTest` suites and their CI job. In A1 "at most one" ACTIVE OWNER (a merchant registered without a token has none until the admin assigns one).
-  - **A2**: V13 invitations, invite, revoke, accept (the first MANAGER/STAFF members), `MerchantAccessPolicy` for those.
-  - **A3**: list, edit and remove members (U1 f–h, U11, U15) with the acting member's `FOR SHARE`; the stale-edit 409 code is decided there (D-A6).
+  - **A2**, in two PRs (decided 2026-12-13): **A2a** V13 invitations, invite, list and revoke (no member, no event); **A2b** accept (the first MANAGER/STAFF members and their snapshots, `INVITATION_INVALID`, `ALREADY_MEMBER`, `INVITATION_USED` for a used code, also on a retry after a lost 200).
+  - **Decided 2026-12-13 for A2:** no `MEMBER_CHANGED`; a MANAGER naming a store it does not hold → 404 "Store not found" (as an unknown store, T6); more than 100 distinct stores → 400; U15 to the letter (a MANAGER sees and revokes only the invitations it could create **now**); no cap on pending invitations (7-day expiry, a member's token needed); `revoked_by_member_id` records who revoked; invitations are kept (no purge). Not decided by a rule and stated instead: invitations ignore the merchant's status (Q35) and may name a closed store; create has no `Idempotency-Key` (a replay would need the stored code: after a lost 201, a retry creates a second invitation, which is listed and revocable).
+  - **A3**: list, edit and remove members (U1 f–h, U11, U15) with the acting member's `FOR SHARE`; the stale-edit 409 code is decided there (D-A6). Remove must delete the member's `merchant_member_stores` rows in the same transaction (D-A4) and test it: every locking read builds a `MerchantMember`, which refuses a REMOVED member that still holds stores (a 500).
   - Lock modes and order, guard misses and the busy mapping: §6 (*Global lock order*, *When a version guard misses*).
   - **Decided 2026-12-12:** `merchant_members.updated_by_user_id` records who made the last content change (a republish leaves it; never in the event); a transfer to the current OWNER answers 200 and writes nothing; removing a member deletes its `merchant_member_stores` rows (the current set only); stores logs security denials without a metric until PR B adds actuator; republish returns `{published, nextCursor, busy}` and stops at a busy member so none is passed over.
   - `MEMBER_BUSY` is classified by SQL state in the member services only (other endpoints keep their handling).
