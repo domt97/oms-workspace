@@ -133,11 +133,11 @@ Adjacent holes closed in the same plan:
 - Members:
   - `GET …/members`: paged.
   - `PUT …/members/{memberId} {role, storeIds, version}`:
-    - 409 when the version is stale;
+    - 409 `MEMBER_CHANGED` when the version is stale and the body differs (the same role and stores again → 200, nothing written; D-A6, 2026-12-13);
     - 400 for role `OWNER` (rule i);
-    - 403 when editing your own membership or the OWNER's (rule h);
+    - 403 when editing your own membership (rule h); the OWNER's or another MANAGER's id is a 404 for a MANAGER, which cannot see those rows (U15, Q1 2026-12-13);
     - 403 when a MANAGER sends an empty `storeIds` (U11).
-  - `POST …/members/{memberId}/remove`: idempotent.
+  - `POST …/members/{memberId}/remove`: no version; the OWNER repeating it → 200, nothing written; a MANAGER → 404 (the removed STAFF holds no store, so the MANAGER no longer sees it; Q5 2026-12-13).
 - Invitations:
   - `POST …/invitations {role, storeIds}` → 201 `{invitationId, code, expiresAt}`.
     - The code is 32 random bytes in base64url (256 bits, U13) and is shown once; only its SHA-256 is stored.
@@ -380,7 +380,7 @@ sequenceDiagram
 
 **When a version guard misses**
 - A writer that holds the row lock cannot miss its own guard (republish and every other writer lock the row first): there the guard is an assertion (500 if it ever fires).
-- **Member edit:** the `PUT` carries the version the client saw, so a stale one is a 409 (code decided in A3). A background republish can cause one; oms-web reloads the member.
+- **Member edit:** the `PUT` carries the version the client saw, so a stale one is a 409 `MEMBER_CHANGED` (D-A6), unless the body equals the member's current role and stores (200, nothing written, so a retry after a lost answer is harmless). A background republish can cause one; oms-web reloads the member.
 - **Republish:** one transaction per member; a member whose lock wait runs out **stops the call** with the cursor before it (`{published, nextCursor, busy}`), so no member is passed over.
 - **Accept that reactivates a member:** the row is locked first and decided as locked, so its guard cannot miss (an assertion, as everywhere); there is no `MEMBER_CHANGED` code. The invitation stays PENDING whenever an accept fails (the transaction rolls back).
 - **Assign-owner or transfer:** a 23505 on the target (for example, the same user's accept committed meanwhile) → 409 `OWNER_CONFLICT`, everything rolled back. Lock waits that run out (55P03, 40P01, 57014, transaction timeout) → 503 `MEMBER_BUSY` in every member write.
@@ -593,6 +593,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **A2**, in two PRs (decided 2026-12-13): **A2a** V13 invitations, invite, list and revoke (no member, no event); **A2b** accept (the first MANAGER/STAFF members and their snapshots, `INVITATION_INVALID`, `ALREADY_MEMBER`, `INVITATION_USED` for a used code, also on a retry after a lost 200).
   - **Decided 2026-12-13 for A2:** no `MEMBER_CHANGED`; a MANAGER naming a store it does not hold → 404 "Store not found" (as an unknown store, T6); more than 100 distinct stores → 400; U15 to the letter (a MANAGER sees and revokes only the invitations it could create **now**); no cap on pending invitations (7-day expiry, a member's token needed); `revoked_by_member_id` records who revoked; invitations are kept (no purge). Not decided by a rule and stated instead: invitations ignore the merchant's status (Q35) and may name a closed store; create has no `Idempotency-Key` (a replay would need the stored code: after a lost 201, a retry creates a second invitation, which is listed and revocable).
   - **A3**: list, edit and remove members (U1 f–h, U11, U15) with the acting member's `FOR SHARE`; the stale-edit 409 code is decided there (D-A6). Remove must delete the member's `merchant_member_stores` rows in the same transaction (D-A4) and test it: every locking read builds a `MerchantMember`, which refuses a REMOVED member that still holds stores (a 500).
+  - **Decided 2026-12-13 for A3:** D-A6 the stale-edit code is 409 `MEMBER_CHANGED`, checked after "nothing changed" (200, nothing written) so a retry is harmless; Q1 a MANAGER targeting the OWNER's or another MANAGER's id → 404 (403 only for its own id); Q2 the OWNER may change a member MANAGER ↔ STAFF; Q3 a MANAGER may move a STAFF between its own stores; Q4 editing a REMOVED member → 404 (an edit never reactivates; only an invitation does); Q5 removing a REMOVED member: OWNER 200 nothing written, MANAGER 404; Q6 the member list shows ACTIVE members only; Q7 a rejoined MANAGER's old pending invitations count again if it holds the stores again (U12 as written; 7-day expiry); remove carries no version; one PR; V14 `idx_merchant_members_merchant (merchant_id, id)` for the list. Not decided by a rule and stated instead: edit and remove ignore the merchant's status (Q35) and may grant a closed store.
   - Lock modes and order, guard misses and the busy mapping: §6 (*Global lock order*, *When a version guard misses*).
   - **Decided 2026-12-12:** `merchant_members.updated_by_user_id` records who made the last content change (a republish leaves it; never in the event); a transfer to the current OWNER answers 200 and writes nothing; removing a member deletes its `merchant_member_stores` rows (the current set only); stores logs security denials without a metric until PR B adds actuator; republish returns `{published, nextCursor, busy}` and stops at a busy member so none is passed over.
   - `MEMBER_BUSY` is classified by SQL state in the member services only (other endpoints keep their handling).
