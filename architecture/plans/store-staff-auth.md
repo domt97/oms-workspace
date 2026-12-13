@@ -104,7 +104,7 @@ Adjacent holes closed in the same plan:
 | ❓ still open, not needed here | Q35, Q37 |
 
 **Assumptions**
-- No shared environment and no production data exist (ADR 0003:28; open question 72), so there is nothing to audit or backfill.
+- No shared environment and no production data exist (ADR 0003:28; was open question 72), so there is nothing to audit or backfill.
 - PlaceCheckout stays off (`repos/order-service/src/main/resources/application.yaml:81`).
 
 ### 2. Affected contexts
@@ -295,7 +295,7 @@ inventory-service:
 - New table `merchant_invitation_stores`, with composite foreign keys.
 - No email is stored.
 
-**order-service** (latest today is V5)
+**order-service** (V6 and V7 shipped with order PR A; order PR B adds no migration)
 - `V6__store_access.sql`, table `store_access`:
   - `member_id UUID` primary key;
   - `user_id VARCHAR(255)`;
@@ -517,7 +517,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **Admin** (`/v1/store/admin/**`): only inside the network, with an `oms-admin` token holding the `platform-admin` role. The role is checked in the filter chain.
 - **Actuator (order-service):**
   - moves to `management.server.port` 9068, with `health,metrics`;
-  - `SecurityConfig` permits `/actuator/**` only when the request arrives on port 9068;
+  - `SecurityConfig` permits only `/actuator/health/**` and `/actuator/metrics/**`, and only when the request's socket port (`getLocalPort()`) equals `local.management.port` read per request (never a header, a literal 9068 or the configured port; denied when unknown or equal to `local.server.port`);
   - the gateway does not route it.
 
 ### 9. Observability
@@ -625,12 +625,13 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 **order-service**
 - **PR A** (`feature/store-access-projection`): `coreVersion` 1.3.0; V6 and V7; message DTO, mapping, consumer, listener config; the DLT `NewTopic`; the non-retryable exceptions (mismatch, unknown role); the `StoreAccessRepository` port and JDBC adapter; the pool comment.
 - **PR B** (`feature/store-staff-auth`):
-  - starter and `SecurityConfig` (enforce / open);
+  - starter and `SecurityConfig` (enforce / enforce: **decided 2026-12-13**, Q1, `/internal` ENFORCE instead of "open until 65", since order-service has no `/internal` endpoint and a future one should start closed; Q2 no anonymous paths; Q3 the management port without an address);
   - `StoreAccessGuard` in `StoreOrderQueryService`, `AcceptOrderService` and `RejectOrderService`; it reads `store_access` by `(user_id, merchant_id)` **without a row lock** (a `FOR SHARE` under staff polling would make the consumer's upsert time out);
   - `actorUserId` through `OrderTransition`, `INSERT_HISTORY` and `OrderDecisionTransactions.reject` (NULL for SYSTEM rows: `ck_order_transitions_actor_user`; a future customer cancel, Q-A, that records a customer subject must relax that CHECK);
   - `@CurrentUser` on the controller;
   - management port 9068;
   - OpenAPI bearer scheme.
+  - **Decided 2026-12-13:** Q4 an OWNER listing a store id its merchant does not have → 200 empty (no stores table in order-service; the query is merchant-scoped); Q5 a tagless counter `order.access.denied` for guard refusals; Q6 a staff decision requires a non-null user in code (`AcceptOrderService`, `RejectOrderService`, `OrderDecisionTransactions.reject`) while the CHECK stays lenient for rolling deploys. Not decided by a rule and stated instead: the guard ignores the merchant's status (order-service has none; Q35).
 - **PR C** (open question 65): a client-credentials interceptor on the `order-quote` client's clone only (`StoresOrderQuoteClient.java:65`).
   - The token is cached until 30 s before it expires.
   - A fetch has a 2 s timeout inside the quote budget and runs outside any transaction.
@@ -742,7 +743,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 3. oms-core 1.3.0, which the user merges. An rc first is optional. **Done.**
 4. order-service PR A: the consumer, ahead of any producer. **Done.**
 5. stores-service PR A: the producer, in three slices (§10): A1 (OWNER, admin, the event), A2 (invitations), A3 (member edit). The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.
-6. order-service PR B, enforce / open. **This closes open question 72.**
+6. order-service PR B, enforce / enforce. **This closes open question 72.**
 7. oms-gateway.
 8. oms-web PR 1.
 9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1.
@@ -787,7 +788,7 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 
 **Done in step 1:** `business-rules.md` (BR-MER-06..10, BR-USR-03/06/07, the BR-ORD-06/08 notes, the decided rows), ADR 0008,
 the schema, the planned `integration.md` row, `vision.md`, ADR 0007's D1 gate, ADR 0003, the two skill lines below and
-open questions 33, 34, 58, 65, 72 and 75.
+open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
 
 **Other workspace docs**
 - New flow: `flows/store-staff-access.md`.
@@ -812,7 +813,7 @@ open questions 33, 34, 58, 65, 72 and 75.
 
 **Open questions and ADRs**
 - `open-questions.md`:
-  - delete 72 when order PR B merges, and change the "open question 72" sentence of `integration.md`'s order-service REST section in the same PR (`scripts/lint_workspace.py:163-168`);
+  - 72: deleted with order PR B (closed), and `integration.md`'s order-service REST section rewritten in the same PR;
   - rewrite 31, 6 and 57;
   - delete 52 and 65 when their steps ship.
 

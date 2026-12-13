@@ -7,7 +7,7 @@ BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closes when built: 72, 65, 6,
 No service authenticates anyone. The seller endpoints of stores-service, inventory-service and order-service trust the
 merchant and store ids in the path (or in the body), merchant self-registration is public, and `/internal/**` takes no
 service credentials. oms-web's Seller Centre has no sign-in: the merchant id stands in for the session. Anyone who
-knows a merchant, store and order id can list, accept or reject that store's orders (open question 72).
+knows a merchant, store and order id can list, accept or reject that store's orders (was open question 72).
 
 The fix has to answer three questions together, or one hole just moves to the next: who a user is (sign-in), who may act
 for which merchant and store (membership), and how every service checks that on every call.

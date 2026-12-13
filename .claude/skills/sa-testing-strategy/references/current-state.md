@@ -27,6 +27,6 @@ open-question number is not yet in `architecture/open-questions.md`.
   with `containsExactly` (branch `feature/order-quote`, stores-service#66, not merged yet).
 
 ## Known gaps
-- Integration tests cover inventory-service's and order-service's Postgres SQL and stores-service's member tables; none for Kafka, SQS, S3 or the rest of stores-service. MockMvc slices exist only for stores-service's security (`MemberSecuritySliceTest`) and order-service's store orders.
+- Integration tests cover inventory-service's and order-service's Postgres SQL and stores-service's member tables; none for Kafka, SQS, S3 or the rest of stores-service. MockMvc slices exist for stores-service's security and member endpoints and order-service's store orders and security (`StoreOrderSecuritySliceTest`, `EndpointAccessMatrixTest`); order-service's `ManagementPortIT` boots the whole application on random ports.
 - The `Integration tests` CI job is not a required check yet.
 - No contract tests for `ProductCreated` between the two repos.

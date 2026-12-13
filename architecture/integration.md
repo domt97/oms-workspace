@@ -84,16 +84,20 @@ Everything else is under the prefix `/v1/store/merchants/{merchantId}`:
 
 ## REST — order-service (`:8068`, prefix `/v1/order/merchants/{merchantId}/stores/{storeId}/orders`)
 
-The store's orders (BR-ORD-08, BR-ORD-17). Public, no authentication yet (open question 72). Only orders whose stock was
-confirmed (BR-ORD-16); no customer or delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API
-(order-service `CLAUDE.md`).
+The store's orders (BR-ORD-08, BR-ORD-17). Every call needs a user token (`/v1` ENFORCE, ADR 0008: 401
+`UNAUTHENTICATED`, 503 `AUTH_UNAVAILABLE`) and an active membership covering the store, read from order-service's
+`store_access` projection of `MerchantMemberChanged`: the OWNER, or a MANAGER or STAFF holding the store (BR-USR-03,
+BR-USR-06). A caller who may not act for the store gets the same 404 as a missing order. A staff accept or reject records
+the caller (`order_transitions.actor_user_id`). Only orders whose stock was confirmed (BR-ORD-16); no customer or
+delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API (order-service `CLAUDE.md`). Not routed
+for oms-web yet; actuator is on the management port only (9068), never routed.
 
 | Method | Path | Answers |
 |--------|------|---------|
-| GET | `?status=PLACED\|ACCEPTED\|REJECTED&pageSize=1..50&after=` | `{items, nextCursor, serverTime}`; PLACED by deadline, decided latest first; an opaque cursor; a merchant and store that do not belong together → empty list |
-| GET | `/{orderId}` | the order; 404 if not visible |
-| POST | `/{orderId}/accept` | 200 (also when already accepted); 404; 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_REJECTED`, `ORDER_NOT_ACCEPTABLE`; 503 `ORDER_BUSY` + `Retry-After` |
-| POST | `/{orderId}/reject` `{reason}` | 200 (also when already rejected, the first code kept); 400 unknown code; 404; 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_ACCEPTED`, `ORDER_NOT_REJECTABLE`; 503 |
+| GET | `?status=PLACED\|ACCEPTED\|REJECTED&pageSize=1..50&after=` | `{items, nextCursor, serverTime}`; PLACED by deadline, decided latest first; an opaque cursor; 404 when the caller may not act for the store; an OWNER naming a store id its merchant does not have → empty list |
+| GET | `/{orderId}` | the order; 404 if not visible or the caller may not act for the store |
+| POST | `/{orderId}/accept` | 200 (also when already accepted); 404 (also no access, checked before the order is locked); 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_REJECTED`, `ORDER_NOT_ACCEPTABLE`; 503 `ORDER_BUSY` + `Retry-After` |
+| POST | `/{orderId}/reject` `{reason}` | 200 (also when already rejected, the first code kept); 400 unknown code (checked first); 404 (also no access); 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_ACCEPTED`, `ORDER_NOT_REJECTABLE`; 503 |
 
 ## Planned synchronous calls (Cart + Order MVP, ADR 0007)
 

@@ -24,8 +24,10 @@ open-question number is not yet in `architecture/open-questions.md`.
 - `ProductCreated` carries `merchantId`; the consumer copies it onto the new inventories.
 
 **Authentication / authorization**
-- **None.** There is no Spring Security in either service (`build.gradle`), no gateway, no token. The `merchantId` in the path is trusted as given.
-- Internal endpoints (`/internal/v1/...`) are hidden from OpenAPI but **not protected**.
+- **stores-service:** Spring Security (oms-core `OmsSecurity`), `/v1` OPTIONAL: the member, invitation and `/me` paths and `GET …/merchants/*/stores` need a user token, `/v1/store/admin/**` the `platform-admin` role from an `oms-admin` token; every other existing endpoint still takes no token, and its path `merchantId` is trusted. `/internal` OPEN.
+- **order-service:** `/v1` and `/internal` ENFORCE; every store-order call checks the caller's `store_access` row (the OWNER, or a MANAGER/STAFF holding the store; else 404); actuator only on the management port.
+- **inventory-service:** no Spring Security yet: no token, the path `merchantId` is trusted.
+- No gateway yet. Internal endpoints (`/internal/v1/...`) are hidden from OpenAPI; only order-service's would be protected (it has none).
 
 **Secrets and logs**
 - Defaults in `application.yaml` contain LocalStack credentials (`AWS_ACCESS_KEY:test`), and inventory-service hard-codes the DB user and password `postgres`.
@@ -33,7 +35,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Log values that come from the caller are escaped (`LogSanitizer.escape`: control characters and U+2028/2029) so they cannot forge log lines. An inbound `X-Request-Id` is kept only if it matches `^[A-Za-z0-9._-]{1,64}$`, but it is still trusted as given: a caller can reuse another request's id. Acceptable until authentication exists. Only the keys configured in `app.logging.mdc.fields` reach the MDC from a request, each checked against its format and for control characters; never configure personal data (phone, email, names). Query values are caller-chosen on any route: never log a tenant id (`merchantId`) from the query. Reserved keys (`requestId`, `eventId`, `kafka*`, `sqsMessageId`) can never come from a request, so a caller cannot forge the cross-service join key.
 
 ## Known gaps
-- No authentication or authorization; the path merchant is trusted; internal endpoints unprotected.
+- inventory-service and stores-service's older endpoints take no token and trust the path merchant; stores' `/internal` is unprotected (open question 65).
 - inventory public reads are not merchant-scoped (open question 6).
 - Merchant `status` ignored everywhere.
 - S3 import is scoped by the server (`{merchantId}/{storeId}/imports/{fileName}` in the configured bucket, BR-CAT-16), but the path merchant is trusted (no authentication), so whoever can call the endpoint for a merchant can read that merchant's import files.
