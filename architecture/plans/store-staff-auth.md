@@ -375,6 +375,7 @@ sequenceDiagram
 2. The invitation row, `FOR UPDATE`. Taken only by accept and revoke.
 3. All member rows the transaction touches, one statement per row, in ascending lowercase-UUID-string order (Postgres's uuid order; `UUID.compareTo` is not): acting member and creator `FOR SHARE`, targets `FOR NO KEY UPDATE`; a row needed twice is locked once, in the stronger mode. Every decision uses the rows as locked, never an earlier read.
 - Republish locks one member row per transaction.
+- **Transfer, edit and remove never lock an invitation** (accept and revoke lock the invitation before member rows; the reverse order would let them deadlock). A future "remove a member and revoke its invitations" must lock the invitations first.
 - Member writes run with `lock_timeout` 2 s. A lock wait that runs out answers 503 `MEMBER_BUSY` with `Retry-After: 1` (built in A1: classified by SQL state in the member services only, mapped in `StoreExceptionHandler`; stores `CLAUDE.md`).
 
 **When a version guard misses**
