@@ -7,8 +7,19 @@
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` | `OrderQuoteInternalController#orderQuote` |
+| public | POST | `/v1/store/admin/merchant-members/republish` | `AdminMemberController#republish` |
+| public | POST | `/v1/store/admin/merchants/{merchantId}/owner` | `AdminMemberController#assignOwner` |
+| public | POST | `/v1/store/invitations/accept` | `InvitationAcceptController#accept` |
+| public | GET | `/v1/store/me/memberships` | `MemberController#myMemberships` |
 | public | POST | `/v1/store/merchants` | `MerchantController#registerMerchant` |
 | public | GET | `/v1/store/merchants/{merchantId}` | `MerchantController#getMerchant` |
+| public | GET | `/v1/store/merchants/{merchantId}/invitations` | `InvitationController#list` |
+| public | POST | `/v1/store/merchants/{merchantId}/invitations` | `InvitationController#create` |
+| public | POST | `/v1/store/merchants/{merchantId}/invitations/{invitationId}/revoke` | `InvitationController#revoke` |
+| public | GET | `/v1/store/merchants/{merchantId}/members` | `MerchantMemberController#list` |
+| public | PUT | `/v1/store/merchants/{merchantId}/members/{memberId}` | `MerchantMemberController#edit` |
+| public | POST | `/v1/store/merchants/{merchantId}/members/{memberId}/remove` | `MerchantMemberController#remove` |
+| public | GET | `/v1/store/merchants/{merchantId}/stores` | `MemberController#memberStores` |
 | public | POST | `/v1/store/merchants/{merchantId}/stores` | `StoreController#createStore` |
 | public | GET | `/v1/store/merchants/{merchantId}/stores/{storeId}` | `StoreController#getStore` |
 | public | POST | `/v1/store/merchants/{merchantId}/stores/{storeId}/availability` | `StoreController#addStoreAvailability` |
@@ -38,13 +49,18 @@
 
 ## Published events (outbox `eventType`)
 
+- `MerchantMemberChanged` — stores-service/src/main/java/com/dotran/oms/store/application/event/OutboxEventHelper.java, stores-service/src/main/java/com/dotran/oms/store/domain/event/MerchantMemberChangedEvent.java
 - `ProductCreated` — stores-service/src/main/java/com/dotran/oms/store/application/event/OutboxEventHelper.java, stores-service/src/main/java/com/dotran/oms/store/domain/event/ProductCreatedEvent.java
 - `ProductUpdated` — stores-service/src/main/java/com/dotran/oms/store/application/event/OutboxEventHelper.java, stores-service/src/main/java/com/dotran/oms/store/domain/event/ProductUpdatedEvent.java
 
-Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
+Contract check: all 3 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V11__store_config_auto_accept_default_false.sql`)
+## Database tables (latest migration: `V14__merchant_members_merchant_index.sql`)
 
+- `merchant_invitation_stores` (created in V13__merchant_invitations.sql)
+- `merchant_invitations` (created in V13__merchant_invitations.sql)
+- `merchant_member_stores` (created in V12__merchant_members.sql)
+- `merchant_members` (created in V12__merchant_members.sql)
 - `merchants` (created in V1__init_store_tables.sql)
 - `outbox_events` (created in V7__add_outbox_events_table.sql)
 - `product_collections` (created in V6__add_store_product_collection_tables.sql)
@@ -62,6 +78,8 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 
 - `BusinessHour`
 - `Merchant`
+- `MerchantInvitation`
+- `MerchantMember`
 - `ProductChangeSet`
 - `ProductImage`
 - `ProductReplacement`
@@ -74,15 +92,19 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 
 ## Use cases (inbound ports)
 
+- `AcceptInvitationUseCase`
 - `AddProductCollectionUseCase`
 - `AddStoreAvailabilityUseCase`
+- `AssignMerchantOwnerUseCase`
 - `CancelStoreAvailabilityUseCase`
 - `CloseStoreUseCase`
 - `CreateImportUploadUseCase`
+- `CreateInvitationUseCase`
 - `CreateMerchantUseCase`
 - `CreateStoreCollectionUseCase`
 - `CreateStoreProductUseCase`
 - `CreateStoreUseCase`
+- `EditMemberUseCase`
 - `GetCollectionProductsUseCase`
 - `GetListStoreCollectionUseCase`
 - `GetMerchantUseCase`
@@ -91,8 +113,15 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 - `GetStoreProductDetailUseCase`
 - `GetStoreUseCase`
 - `ImportStoreProductUseCase`
+- `ListInvitationsUseCase`
+- `ListMemberStoresUseCase`
+- `ListMembersUseCase`
+- `ListMyMembershipsUseCase`
+- `RemoveMemberUseCase`
 - `RemoveProductFromCollectionUseCase`
 - `ReopenStoreUseCase`
+- `RepublishMemberSnapshotsUseCase`
+- `RevokeInvitationUseCase`
 - `SearchProductUseCase`
 - `SettingStoreBusinessHourUseCase`
 - `SettingStoreConfigUseCase`

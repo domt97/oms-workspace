@@ -15,6 +15,7 @@
 
 | Transport | Topic / queue | Group | Class | Active |
 |---|---|---|---|---|
+| kafka | `MerchantMemberChanged` | order-merchant-member-changed | `MerchantMemberChangedConsumer` | yes |
 | kafka | `PlaceCheckout` | order-place-checkout | `PlaceCheckoutConsumer` | yes |
 | kafka | `StockReserved` | order-stock-reserved | `StockReplyConsumers` | yes |
 | kafka | `StockReservationRejected` | order-stock-reservation-rejected | `StockReplyConsumers` | yes |
@@ -32,13 +33,14 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V5__order_acceptance_checks.sql`)
+## Database tables (latest migration: `V7__order_transitions_actor_user.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `order_lines` (created in V3__orders.sql)
 - `order_transitions` (created in V3__orders.sql)
 - `orders` (created in V3__orders.sql)
 - `outbox_events` (created in V1__outbox_events.sql)
+- `store_access` (created in V6__store_access.sql)
 - `store_day_counters` (created in V3__orders.sql)
 
 ## Aggregates / domain models
@@ -50,6 +52,7 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 ## Use cases (inbound ports)
 
 - `AcceptOrderUseCase`
+- `ApplyMemberSnapshotUseCase`
 - `ExpireDueReservesUseCase`
 - `GetStoreOrderUseCase`
 - `HandleStockReplyUseCase`
