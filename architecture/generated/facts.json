@@ -376,7 +376,8 @@
         "ProductId",
         "ReferenceId",
         "SKU",
-        "StoreId"
+        "StoreId",
+        "UserId"
       ],
       "domain.page": [
         "DomainPageRequest",
@@ -385,8 +386,10 @@
       "exception": [
         "AWSException",
         "BusinessException",
+        "ForbiddenException",
         "ImportValidationException",
         "NotFoundException",
+        "UnauthenticatedException",
         "ValidationException"
       ],
       "io.excel": [
@@ -425,6 +428,13 @@
         "RequestLoggingProperties",
         "RequestResponseLoggingFilter"
       ],
+      "security": [
+        "CurrentUser",
+        "CurrentUserArgumentResolver",
+        "OmsSecurity",
+        "OmsSecurityProperties",
+        "SecurityDenialListener"
+      ],
       "swagger": [
         "SwaggerConfig",
         "SwaggerProperties"
@@ -441,7 +451,7 @@
         "PriceRange"
       ]
     },
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "oms-web": {
     "branch": "develop",
@@ -680,6 +690,16 @@
     "listeners": [
       {
         "active": true,
+        "class": "MerchantMemberChangedConsumer",
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/message/MerchantMemberChangedConsumer.java",
+        "group": "order-merchant-member-changed",
+        "topics": [
+          "MerchantMemberChanged"
+        ],
+        "transport": "kafka"
+      },
+      {
+        "active": true,
         "class": "PlaceCheckoutConsumer",
         "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/message/PlaceCheckoutConsumer.java",
         "group": "order-place-checkout",
@@ -740,7 +760,7 @@
       }
     ],
     "migrations": {
-      "latest": "V5__order_acceptance_checks.sql",
+      "latest": "V7__order_transitions_actor_user.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",
@@ -761,6 +781,10 @@
         {
           "created_in": "V1__outbox_events.sql",
           "table": "outbox_events"
+        },
+        {
+          "created_in": "V6__store_access.sql",
+          "table": "store_access"
         },
         {
           "created_in": "V3__orders.sql",
@@ -840,6 +864,7 @@
     ],
     "use_cases": [
       "AcceptOrderUseCase",
+      "ApplyMemberSnapshotUseCase",
       "ExpireDueReservesUseCase",
       "GetStoreOrderUseCase",
       "HandleStockReplyUseCase",
@@ -854,6 +879,8 @@
     "aggregates": [
       "BusinessHour",
       "Merchant",
+      "MerchantInvitation",
+      "MerchantMember",
       "ProductChangeSet",
       "ProductImage",
       "ProductReplacement",
@@ -866,14 +893,31 @@
     ],
     "branch": "develop",
     "contract_events": [
+      "MerchantMemberChanged",
       "ProductCreated",
       "ProductUpdated"
     ],
     "contract_events_missing": [],
     "listeners": [],
     "migrations": {
-      "latest": "V11__store_config_auto_accept_default_false.sql",
+      "latest": "V14__merchant_members_merchant_index.sql",
       "tables": [
+        {
+          "created_in": "V13__merchant_invitations.sql",
+          "table": "merchant_invitation_stores"
+        },
+        {
+          "created_in": "V13__merchant_invitations.sql",
+          "table": "merchant_invitations"
+        },
+        {
+          "created_in": "V12__merchant_members.sql",
+          "table": "merchant_member_stores"
+        },
+        {
+          "created_in": "V12__merchant_members.sql",
+          "table": "merchant_members"
+        },
         {
           "created_in": "V1__init_store_tables.sql",
           "table": "merchants"
@@ -930,6 +974,13 @@
     ],
     "published_events": [
       {
+        "event": "MerchantMemberChanged",
+        "files": [
+          "stores-service/src/main/java/com/dotran/oms/store/application/event/OutboxEventHelper.java",
+          "stores-service/src/main/java/com/dotran/oms/store/domain/event/MerchantMemberChangedEvent.java"
+        ]
+      },
+      {
         "event": "ProductCreated",
         "files": [
           "stores-service/src/main/java/com/dotran/oms/store/application/event/OutboxEventHelper.java",
@@ -955,6 +1006,38 @@
         "visibility": "internal"
       },
       {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/AdminMemberController.java",
+        "handler": "AdminMemberController#republish",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/admin/merchant-members/republish",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/AdminMemberController.java",
+        "handler": "AdminMemberController#assignOwner",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/admin/merchants/{merchantId}/owner",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/InvitationAcceptController.java",
+        "handler": "InvitationAcceptController#accept",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/invitations/accept",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MemberController.java",
+        "handler": "MemberController#myMemberships",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/store/me/memberships",
+        "visibility": "public"
+      },
+      {
         "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MerchantController.java",
         "handler": "MerchantController#registerMerchant",
         "hidden": false,
@@ -968,6 +1051,62 @@
         "hidden": false,
         "method": "GET",
         "path": "/v1/store/merchants/{merchantId}",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/InvitationController.java",
+        "handler": "InvitationController#list",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/invitations",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/InvitationController.java",
+        "handler": "InvitationController#create",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/invitations",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/InvitationController.java",
+        "handler": "InvitationController#revoke",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/invitations/{invitationId}/revoke",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MerchantMemberController.java",
+        "handler": "MerchantMemberController#list",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/members",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MerchantMemberController.java",
+        "handler": "MerchantMemberController#edit",
+        "hidden": false,
+        "method": "PUT",
+        "path": "/v1/store/merchants/{merchantId}/members/{memberId}",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MerchantMemberController.java",
+        "handler": "MerchantMemberController#remove",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/members/{memberId}/remove",
+        "visibility": "public"
+      },
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/api/MemberController.java",
+        "handler": "MemberController#memberStores",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/stores",
         "visibility": "public"
       },
       {
@@ -1132,15 +1271,19 @@
       }
     ],
     "use_cases": [
+      "AcceptInvitationUseCase",
       "AddProductCollectionUseCase",
       "AddStoreAvailabilityUseCase",
+      "AssignMerchantOwnerUseCase",
       "CancelStoreAvailabilityUseCase",
       "CloseStoreUseCase",
       "CreateImportUploadUseCase",
+      "CreateInvitationUseCase",
       "CreateMerchantUseCase",
       "CreateStoreCollectionUseCase",
       "CreateStoreProductUseCase",
       "CreateStoreUseCase",
+      "EditMemberUseCase",
       "GetCollectionProductsUseCase",
       "GetListStoreCollectionUseCase",
       "GetMerchantUseCase",
@@ -1149,8 +1292,15 @@
       "GetStoreProductDetailUseCase",
       "GetStoreUseCase",
       "ImportStoreProductUseCase",
+      "ListInvitationsUseCase",
+      "ListMemberStoresUseCase",
+      "ListMembersUseCase",
+      "ListMyMembershipsUseCase",
+      "RemoveMemberUseCase",
       "RemoveProductFromCollectionUseCase",
       "ReopenStoreUseCase",
+      "RepublishMemberSnapshotsUseCase",
+      "RevokeInvitationUseCase",
       "SearchProductUseCase",
       "SettingStoreBusinessHourUseCase",
       "SettingStoreConfigUseCase",
