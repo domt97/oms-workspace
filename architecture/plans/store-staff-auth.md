@@ -3,8 +3,8 @@
 The feature-impact analysis behind ADR 0008, kept as the working plan for its rollout: the role matrix, the race and
 failure tables, and the per-repo plans that each step's `/ship` plan starts from.
 
-- **Authority.** ADR 0008 holds the decision, `architecture/business-rules.md` the rules (BR-MER-06..10, BR-USR-03,
-  BR-USR-06, BR-USR-07) and `architecture/contracts/events/MerchantMemberChanged.schema.json` the event. Where this plan
+- **Authority.** ADR 0008 holds the decision and ADR 0009 the staff sign-in (it supersedes ADR 0008's browser sessions, T2 here, and amends T9), `architecture/business-rules.md` the rules (BR-MER-06..10, BR-USR-03,
+  BR-USR-06..13) and `architecture/contracts/events/MerchantMemberChanged.schema.json` the event. Where this plan
   and those disagree, they win; a step's approved `/ship` plan wins for that step's detail.
 - **Decisions U1–U15** were made by the user on 2026-11-29. Their content is recorded in those files as rules and the
   ADR, not under the U labels; the labels and examples below are kept because the plan's tables cite them.
@@ -17,7 +17,7 @@ failure tables, and the per-repo plans that each step's `/ship` plan starts from
 
 ### 1. Summary and assumptions
 
-**What it does.** Store users sign in at Keycloak (OIDC) through a new **web gateway (BFF)**. The gateway keeps an httpOnly session cookie and passes the user's access token on to the services. Every service becomes an OAuth2 resource server and trusts only the token's `sub`, typed as `UserId`.
+**What it does.** Store users sign in on OMS's own form (ADR 0009, which replaced the plan to sign in on Keycloak's pages) through a new **web gateway (BFF)** and a new internal **auth-service**, the only caller of Keycloak. The gateway keeps an httpOnly session cookie and passes the user's access token on to the services. Every service becomes an OAuth2 resource server and trusts only the token's `sub`, typed as `UserId`.
 
 stores-service owns who may act for which merchant and store, in a new `MerchantMember` aggregate:
 - the OWNER is created at self-registration;
@@ -55,14 +55,14 @@ Adjacent holes closed in the same plan:
 | # | Decision |
 |---|---|
 | T1 | OIDC with JWT resource servers. Each chain validates `iss`, `exp` and its own `aud`: `oms-api` on `/v1/**`, `oms-internal` on `/internal/**`. Only `sub` is trusted for identity. The one exception: the `platform-admin` realm role, read from `realm_access.roles` and required on `/v1/store/admin/**` in the filter chain. |
-| T2 | The browser holds a session cookie from a new `oms-gateway`: Spring Cloud Gateway on Boot 3.2.3, with `oauth2Login`, `TokenRelay`, Spring Session in Redis (already running, `repos/development/docker/docker-compose.yml:191-198`), CSRF cookie-to-header and SameSite=Lax. JavaScript never sees a token, and oms-web needs no new dependency (`scripts/check-architecture.mjs:29-37`). |
+| T2 | **Superseded by ADR 0009 (2026-12-15).** Staff sign in on OMS's own form; `oms-gateway` (Spring Cloud Gateway on Boot 3.2.3, no oms-core) owns the Redis session (httpOnly, SameSite=Lax `OMS_SESSION`), CSRF and the tokens, and relays the access token; a new internal `auth-service` is the only Keycloak caller (password grant on `oms-auth`, admin API on `oms-auth-admin`). JavaScript never sees a token. Detail: §10 *oms-gateway* and *auth-service*. |
 | T3 | Authorization comes from stores-service's membership, projected by event. Not token claims: they go stale and tie us to the IdP. Not a synchronous call: if stores-service is down, staff must still be able to accept inside the 5-minute window (BR-ORD-08). |
 | T4 | `UserId extends BaseId<String>` in oms-core: 1–255 characters, no control characters, stored as `VARCHAR(255)`. Precedent: `SKU extends BaseId<String>`. |
 | T5 | oms-core 1.3.0 ships plain classes only: no beans, no conditions (§10). Spring Security is `compileOnly`. Each service owns its `SecurityConfig`. |
 | T6 | No token or an invalid token → 401. Not a member, another merchant, or a store the member does not hold → 404. A member of the store whose role is too low → 403. |
 | T7 | `userId` goes into the MDC (pattern format, no `@`) and is never propagated to other services (ADR 0004:13-14,37-38). |
 | T8 | No change for merchant status: order-service does not check it (open question 32). What a suspended merchant's members may do is business question Q35 (❓, `business-rules.md`), not decided here. |
-| T9 | Admins are people. A public Keycloak client `oms-admin` (PKCE, audience `oms-api`, realm role `platform-admin`) is used directly inside the network, so every admin action records the admin's `sub`. Service accounts are off on `oms-gateway` and `oms-admin`. |
+| T9 | Admins are people. A public Keycloak client `oms-admin` (PKCE, audience `oms-api`, realm role `platform-admin`) is used directly inside the network, so every admin action records the admin's `sub`. Service accounts are off on `oms-gateway` and `oms-admin`. Amended by ADR 0009: `oms-gateway` now has a service account (audience `oms-auth-internal` only) to call auth-service; platform admins are refused on the OMS form (BR-USR-13). |
 
 **Decided by the user (2026-11-29)**
 
@@ -247,9 +247,17 @@ inventory-service:
 **REST: internal** (open question 65)
 - `/internal/**` requires a client-credentials token with audience `oms-internal`. order-service sends one to `order-quote`.
 
-**Gateway**
-- Endpoints: `/auth/oauth2/authorization/oms`, `/auth/login/oauth2/code/oms`, `/auth/logout`, `GET /auth/me {userId, displayName}`. They live under `/auth/` because the storefront already uses `/login` (`repos/oms-web/docs/architecture.md:142`).
-- The gateway requires no session on `/v1/**`; it relays a token when a session exists. On the anonymous routes it relays **no** token. On `/v1/**` it never answers with a 302 redirect: an authentication failure there, such as a failed refresh, gets a 401 `ErrorResponse`.
+**Gateway** (ADR 0009)
+- Browser endpoints, all JSON, `Cache-Control: no-store`, every error an `ErrorResponse` with a `code`; every POST: 415 unless JSON, 413 above 4 KB, 403 `CSRF_INVALID` for a bad CSRF token or an Origin outside the allow-list:
+  - `GET /auth/csrf` → 204 and the `XSRF-TOKEN` cookie;
+  - `POST /auth/sign-up {username, password}` → 201 `{userId}` (no session); 400 `VALIDATION`, 409 `HANDLE_TAKEN`, 422 `PASSWORD_POLICY`, 429 `RATE_LIMITED`, 503 `AUTH_UNAVAILABLE`;
+  - `POST /auth/login {username, password}` → 200 `{userId, displayName}`, a new session id and a rotated XSRF token; 400, 401 `INVALID_CREDENTIALS` (one body and one timing floor for every credential failure), 429, 503;
+  - `GET /auth/me` → 200 `{userId, displayName}` (refreshes first when less than 60 s are left); 401 `UNAUTHENTICATED`, 503;
+  - `POST /auth/logout` → 204 always;
+  - `POST /auth/password {currentPassword, newPassword}` → 200 `{signedIn, otherSessionsSignedOut}`; 400, 422 `CURRENT_PASSWORD_INVALID` or `PASSWORD_POLICY`, 429, 409 `PASSWORD_CHANGE_IN_PROGRESS`, 503 `AUTH_UNAVAILABLE` (nothing changed, session kept); 503 `PASSWORD_CHANGE_UNKNOWN` (session deleted);
+  - `POST /auth/sign-out-everywhere` → 204, own session deleted; 503 `AUTH_UNAVAILABLE`, session kept.
+- On `/v1/**` the gateway relays the session's access token when a session exists, no token on the anonymous storefront routes (U8), and never answers with a 302: a failed or refused refresh is a 401 `ErrorResponse`.
+- auth-service (internal, `/internal/v1/auth/**`, `@Hidden`; only the gateway's client-credentials token, audience `oms-auth-internal`, `azp` = `oms-gateway`): `sign-ins` (header `X-Oms-Client-Ip`), `refreshes`, `sign-outs`, `users` (sign-up), `users/{userId}/password`, `users/{userId}/sessions/sign-out`. Every change-password answer carries `outcome`: `NOT_CHANGED` on every refusal before the reset is sent, `CHANGED` (with tokens), `CHANGED_SIGNED_OUT`.
 
 **Event: `MerchantMemberChanged`** (new)
 - Schema `architecture/contracts/events/MerchantMemberChanged.schema.json`. stores-service PR A, which publishes the event, rewrites its description to start with "Published by stores-service", the sentence the contract check reads (`scripts/extract_facts.py`, `PUBLISHED_BY_RE`).
@@ -335,10 +343,12 @@ sequenceDiagram
     participant DB as Debezium/Kafka
     participant O as order-service
     B->>G: GET /auth/me (no session) -> 401
-    B->>G: /auth/oauth2/authorization/oms
-    G->>K: authorization code, confidential client (redirect_uri http://localhost:5173/auth/login/oauth2/code/oms)
-    K-->>G: tokens (aud oms-api)
-    G-->>B: session cookie (httpOnly, SameSite=Lax) + XSRF-TOKEN cookie
+    B->>G: GET /auth/csrf -> XSRF-TOKEN cookie
+    B->>G: POST /auth/login {username, password} (X-XSRF-TOKEN, Origin)
+    G->>G: CSRF, Origin, per-address limit
+    G->>K: via auth-service: password grant, client oms-auth, scope basic (ADR 0009)
+    K-->>G: tokens (aud oms-api), kept in Redis
+    G-->>B: session cookie (httpOnly, SameSite=Lax, new id) + rotated XSRF-TOKEN
     B->>G: POST /v1/store/merchants (cookie + X-XSRF-TOKEN)
     G->>S: same + Authorization: Bearer (Cookie stripped)
     S->>S: tx: insert merchant (saveAndFlush), OWNER member v0, outbox MerchantMemberChanged
@@ -460,15 +470,17 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 | Dependency | What happens | Behaviour | Recovery / how we notice |
 |---|---|---|---|
-| IdP | Down | No sign-in or refresh; staff get 401 within 5 min. Services keep validating with the keys they loaded, for up to 65 min (5 min cache + 1 h outage tolerance) and retry the key fetch at most every 30 s. An instance that has no keys yet (started during the outage) answers 503 `AUTH_UNAVAILABLE` with `Retry-After`. Waiting orders are rejected ACCEPT_TIMEOUT (U9) | IdP high availability; alert on gateway sign-in and refresh failures, on `security.jwks.fetch.failures` > 0 for 5 min and on denials with reason `KEYS_UNAVAILABLE` |
+| IdP | Down | No sign-in or refresh: sign-in answers 503 `AUTH_UNAVAILABLE`, and a session gets 503 once its access token expires (within 5 min; ADR 0009). Services keep validating with the keys they loaded, for up to 65 min (5 min cache + 1 h outage tolerance) and retry the key fetch at most every 30 s. An instance that has no keys yet (started during the outage) answers 503 `AUTH_UNAVAILABLE` with `Retry-After`. Waiting orders are rejected ACCEPT_TIMEOUT (U9) | IdP high availability; alert on gateway sign-in and refresh failures, on `security.jwks.fetch.failures` > 0 for 5 min and on denials with reason `KEYS_UNAVAILABLE` |
 | IdP (service tokens) | Down | order-service caches its `order-quote` client token until 30 s before it expires. A token fetch has a 2 s timeout, counted inside the 20 s quote budget. Once the cached token expires, quotes fail and checkouts get `STORE_UNAVAILABLE` (only relevant after D1, PlaceCheckout on) | IdP high availability |
 | Gateway | Down | Seller Centre and storefront APIs are down | Two or more instances; sessions in Redis |
-| Redis | Down | Sessions cannot be read → 401 or 5xx at the gateway | Redis high availability |
+| Redis (gateway) | Down | `/auth/**` and `/v1` with a cookie → 503 `AUTH_UNAVAILABLE` (a 401 would loop to a sign-in that also needs Redis); anonymous routes keep working; the per-IP limits fail open | Redis high availability |
+| auth-service | Down | Sign-in, sign-up, refresh and account actions → 503 (breaker in the gateway); relayed tokens keep working until they expire | Two or more instances |
+| Redis (auth-service) | Down | The per-(handle, address) counter fails open with a WARN and a metric; Keycloak's brute-force lock still applies | Redis high availability |
 | Debezium / Kafka | Down or lagging | Grants and **revocations** are delayed | Alert on member consumer lag > 60 s (no alert backend yet, open question 70) |
 | Debezium slot | Lost | The gap's events are lost | Republish |
 | Member event | In the DLT | That grant or revocation stays stale | DLT alert (open question 17), then republish |
 | stores-service | Down | Order access is unaffected (the projection is local) | — |
-| Gateway → service | Slow | The import route times out at 70 s (the import takes about 60 s, `storesService.ts:21`); other routes at 15 s | — |
+| Gateway → service | Slow | The import route times out at 70 s (the import takes about 60 s, `storesService.ts:21`); other routes at 20 s (above oms-web's own 15 s); the `/auth/**` routes at their auth-service deadline + 2 s (sign-in 7 s, refresh and `/auth/me` 6 s, sign-out 5 s, sign-out everywhere 6 s, sign-up 8 s, password 14 s) | — |
 
 **Edge cases**
 - No token, a malformed or expired one, wrong `iss` or `aud`, no `sub`, or a client-credentials token on `/v1/**` → 401, nothing written. A token in the query string is not accepted.
@@ -576,16 +588,37 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - for an existing topic, read `cleanup.policy` and alter it to `compact` when it differs. Done: `ensure_topic` in `create-topics.sh` sets and corrects any config.
 - Docs: `docs/connectors.md`, `docs/local-data.md` (also how to get an `oms-admin` token), `CLAUDE.md`.
 
-**oms-gateway** (new repo; `master` + `develop`, `develop` the default; `new-service` steps)
-- Routes, `oauth2Login` under `/auth/**`, `TokenRelay` on every route except the anonymous ones.
-- Spring Session in Redis; CSRF cookie repository; `/auth/me`.
-- `redirect-uri` set explicitly to `http://localhost:5173/auth/login/oauth2/code/{registrationId}` in the local profile. If the callback check still fails with Vite's proxy, oms-web PR 1 sets `changeOrigin: false` on `/auth/` (on the smoke list). Vite's `changeOrigin: true` (`vite.config.ts:18-19`) would otherwise make Spring build it from the proxied host.
-- `server.forward-headers-strategy`.
-- On `/v1/**`, a custom `ServerAuthenticationEntryPoint` that writes a 401 `ErrorResponse` (`HttpStatusServerEntryPoint` writes no body) instead of a redirect.
-- A failed token refresh never reaches that entry point: `TokenRelay` raises `ClientAuthorizationRequiredException` (turned into a 302 by `OAuth2AuthorizationRequestRedirectWebFilter`) or `ClientAuthorizationException`. A filter before `TokenRelay` on `/v1/**` catches both and answers the same 401 `ErrorResponse`; the §11 gateway test (never a 302 on `/v1/**`, also with an expired refresh token) covers it.
-- Deny `/internal/**`, `/actuator/**` and `/v1/store/admin/**`; remove `Cookie` and `X-XSRF-TOKEN`.
-- Its own `X-Request-Id` handling and redaction; no oms-core, because its `spring-webmvc` would stop Spring Cloud Gateway.
-- Timeouts as in §6.
+**development, step 7b** (`feat/auth-clients` → `master`; ADR 0009)
+- Realm: client `oms-auth` (confidential, direct grant only, every other flow and the service account off, `fullScopeAllowed: false`, audience `oms-api`, scope `basic` only); client `oms-auth-admin` (service account only, `realm-management/manage-users` as scope mapping and on its service-account user); `oms-gateway` becomes service-account only with audience `oms-auth-internal` (its `oms-api` mapper removed: otherwise its token would pass `/v1` as a user); `loginWithEmailAllowed: false`; user profile with email and names optional, `VERIFY_PROFILE` off, no required action on by default; `passwordPolicy` per BR-USR-09; brute force per BR-USR-10 (`permanentLockout: false`, `failureFactor` 30, `waitIncrementSeconds` 60, `maxFailureWaitSeconds` 300, `maxDeltaTimeSeconds` 900, the quick-login check off); `ssoSessionIdleTimeout: 2100` (the gateway's 30-minute idle ends the session).
+- Secrets in `keycloak.env.example` and the compose guard; `get-token.sh` gets an `oms-auth` password-grant helper; the realm import needs a `keycloak_data` volume reset.
+- Keycloak's event log: the `jboss-logging` listener's success and error levels and the stored-event retention set so no handle or typed password is written outside what BR-USR-12 allows (open question 78).
+- Smoke checks: lockout; a refresh still works for a user temporarily locked (BR-USR-10: a signed-in user is not affected); a pending required action; a disabled user; `totp`; `/logout`; `basic` only (no name or email in tokens); an admin-created user gets a token; no user left after a policy failure on create; client credentials refused for `oms-auth`; the `oms-gateway` token's audience is exactly `oms-auth-internal` and stores `/v1` refuses it; a real admin call with `oms-auth-admin`; the quick-login setting.
+- Fine-grained admin permissions (v2) narrowing `oms-auth-admin` to staff accounts: a gate before any shared environment (open question 75).
+
+**auth-service, step 7c** (new repo, `new-service` steps; port 8088, management 9088; ADR 0009)
+- Hexagonal, oms-core 1.3.0, no database (DataSource and JPA auto-configuration excluded; a startup test proves it). Internal chain ENFORCE with `oms.security.service-audience: oms-auth-internal` plus a JWT validator of its own for `azp` = `oms-gateway` (oms-core's role paths are `/v1` only).
+- Domain: `Handle` (BR-USR-08; reserves `service-account-`), `Password` (redacted), `TokenGrant`, `ChangeOutcome`. Application: `SignIn`, `RefreshSession`, `SignOut`, `SignUp`, `ChangePassword`, `SignOutEverywhere`; port `IdentityProvider`; deadlines sign-in 5 s, refresh 4 s, sign-out 3 s, sign-out everywhere 4 s, sign-up 6 s, password 12 s; each Keycloak call bounded by the budget left. Infrastructure: the Keycloak adapter (`RestClient`, timeouts, breaker), `@Hidden` internal controllers, the request guard (JSON only, 4 KB, before `FormContentFilter`), the per-(handle, IP) counter (its own Redis prefix `oms:auth:` and ACL user; IPv6 keyed by /64; Lua `INCR` with its expiry, counted before the Keycloak call, deleted on success, failing open with a WARN), the error mapping, the timing floor, the audit logger.
+- Display name: the user's handle (no names are collected), returned with the tokens and kept in the gateway session.
+- A platform admin's grant is refused and its Keycloak session ended at once (BR-USR-13).
+- Credential failures: one 401 and one timing floor for unknown, wrong password, disabled, locked, setup pending and platform-admin accounts; a WARN with the reason class, never the handle.
+- Change password: read the user and refuse a platform admin; verify the current password with a grant (counted); fewer than 7 s left → `NOT_CHANGED`; reset with `temporary=false` (Keycloak applies the policy); sign out every session (BR-USR-11), at most 2 tries; a new grant → `CHANGED` (with `otherSessionsSignedOut: false`, an ERROR line and a metric if the sign-out failed; oms-web then tells the user and offers "Sign out everywhere", BR-USR-11), else `CHANGED_SIGNED_OUT`. Once the reset is sent, never `NOT_CHANGED`. The reset always comes before the sign-out.
+- Sign-up: normalise (ASCII lower case) and validate the handle; the counter; create the user with its credential, no email or names; 409 → `HANDLE_TAKEN`; a policy failure → 422. Never delete by username: if a smoke check shows a user left behind after a policy failure, create without a credential, reset by the id from `Location`, and delete only by that id.
+- Logging: oms-core's request logging off (`app.logging.http.enabled: false`), its own access line without headers or IP; every DTO, command, result and Keycloak form holding a secret redacts `toString` (unit tested); `org.springframework.web.client`, `…servlet.mvc.method.annotation`, `org.springframework.http`, `org.springframework.web.method.HandlerMethod` and `…mvc.method.annotation.ExceptionHandlerExceptionResolver` pinned at INFO (as stores-service); `handleHttpMessageNotReadable` overridden (400, class only); no Bean Validation on password fields (exception to `sa-api-design` rule 4, as stores' invitation code); `logError` and `logDenied` log the class only.
+- PRs: skeleton (the user creates the repo and pushes it); PR 1 internal chain, sign-in, refresh, sign-out; PR 2 sign-up, change password, sign-out everywhere.
+
+**oms-gateway, step 7d** (new repo; `master` + `develop`, `develop` the default; ports 8078, management 9078; no oms-core; ADR 0009)
+- An edge component (G13, confirmed by the user): no domain model and no business data, so exempt from system rule 3's domain and application layers, from `new-service` steps 4, 5 and 7 and from the `coreVersion` pin; it enforces edge policies only (session, CSRF, BR-USR-10's per-address limits, the BR-USR-12 audit). Spring Boot 3.2.3 and Spring Cloud 2023.0 like every service; moving the gateway to a supported line is part of open question 75, before any shared deployment.
+- Routes `/v1/store/**` → 8048, `/v1/inventory/**` → 8058, `/v1/order/**` → 8068; the anonymous storefront reads (U8) relay no token; timeouts 20 s, 70 s for the import, the `/auth/**` handlers their auth-service deadline + 2 s (`/auth/me` 6 s, as a refresh).
+- Path guard (a WebFilter before security): only `/v1/{store,inventory,order}/**` and the `/auth/**` handlers; `/internal/**`, `/actuator/**`, `/v1/*/admin/**` and any other `/auth/**` path → 404, matched on decoded segments; `//`, `.` and `..` (raw or encoded), `%2f`, `%5c`, `\`, `%25`, `%00` → 400.
+- Header hygiene: strip the client's `Cookie`, `X-XSRF-TOKEN`, `Authorization`, `Forwarded`, `X-Forwarded-*` and `X-Oms-Client-Ip`; strip a downstream `Set-Cookie`; `X-Request-Id` kept when it matches `^[A-Za-z0-9._-]{1,64}$`, else a new UUID, also on calls to auth-service. Its own copy of oms-core's `ErrorResponse` (a contract test pins the shape); codes `UNAUTHENTICATED`, `AUTH_UNAVAILABLE`, `CSRF_INVALID` and those of §3.
+- Session: Spring Session in Redis (`OMS_SESSION`, HttpOnly, SameSite=Lax, `Secure` set explicitly outside local, 30 minutes idle) holding `{userId, displayName, tokenSetId}` only; tokens in `oms:gw:tokens:{tokenSetId}` (AES-GCM, key from the environment, TTL = the refresh expiry, a generation for compare-and-swap); at sign-in and after a password change `changeSessionId()` and every attribute overwritten, never invalidate-and-create; `NoOpServerSecurityContextRepository`; a password-change lease `oms:gw:pwchange:{userId}` (`SET NX PX 16000`, above the 14 s route timeout; compare-and-delete) → 409. No secret in Redis (an integration test reads every key).
+- CSRF: cookie to header (`XSRF-TOKEN` / `X-XSRF-TOKEN`, the plain request handler), on every POST including sign-in and sign-up; rotated at sign-in and sign-out; plus an Origin allow-list (never compared with Host).
+- Relay: `SessionTokenRelay` refreshes through auth-service when less than 60 s are left (Lua compare-and-swap on the generation; single-flight per instance); a refused refresh deletes the token set and the session (conditionally on the `tokenSetId` read) → 401; auth-service unreachable → the current token while still valid, else 503.
+- Limits: a WebFilter calling `RedisRateLimiter.isAllowed` (the gateway's route filter does not run on handlers): sign-in 60 per minute per IP, sign-up 10 per hour per IP (BR-USR-10), IPv6 keyed by /64, failing open. The client IP comes only from `XForwardedRemoteAddressResolver.maxTrustedIndex(n)` (n = the known proxy hops outside local; locally the socket address, no resolver); `server.forward-headers-strategy: none`.
+- Change-password outcomes: the session is kept only on `outcome: NOT_CHANGED` or when its own breaker refused before sending; `CHANGED_SIGNED_OUT` → session deleted, 200 `{signedIn: false}`; anything else → session deleted, 503 `PASSWORD_CHANGE_UNKNOWN`. The gateway never retries a `POST /auth/**`.
+- Logging: no Reactor Netty wiretap or access log; `org.springframework.http.codec` and `org.springframework.core.codec` pinned at INFO; the auth DTOs redact `toString`; never log a query string, token, cookie, password, display name or secret; the audit logger (BR-USR-12).
+- Actuator on 9078 only (health, metrics); Redis and auth-service left out of readiness.
+- PRs: skeleton (the user creates the repo and pushes it); PR 1 routes, header hygiene, path guard, request id, errors, timeouts, actuator; PR 2 the session, CSRF, token store and relay, limits, the auth handlers.
 
 **stores-service**
 - **PR A is shipped in three slices** (decided 2026-12-12), each merged and green before the next:
@@ -649,10 +682,11 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **a go-live gate:** PR C must ship before D1 (PlaceCheckout on) and before any shared deployment.
 
 **oms-web**
-- **PR 1** (`feature/staff-sign-in` → `develop`)
-  - Vite proxies `/v1/` and `/auth/` to the gateway; Keycloak and Redis become required for dev.
+- **PR 1** (`feature/staff-sign-in` → `develop`; ADR 0009)
+  - Pages `/seller/sign-in`, `/seller/sign-up`, `/seller/change-password` and the invitation page; one generic message for every credential failure; `AuthPort` (login, signUp, logout, me, changePassword, signOutEverywhere).
+  - Vite proxies `/v1/` and `/auth/` to the gateway; Keycloak, Redis, auth-service and the gateway become required for dev.
   - Add `/auth/` to `RESERVED_PREFIXES` (`src/shared/lib/paths.ts:4`).
-  - `client.ts`: send `X-XSRF-TOKEN` on POST and PUT; on 401, go to sign-in, once. A 503 `AUTH_UNAVAILABLE` is "try again later", never a sign-in.
+  - `client.ts`: send `X-XSRF-TOKEN` on every non-GET call (read from the cookie, never on the S3 upload); read `code` from `ErrorResponse`; on 401, go to sign-in, once (one retry when it arrives during an in-flight `/auth/password`); `Retry-After` on 429 and 503. A 503 `AUTH_UNAVAILABLE` is "try again later", never a sign-in. Nothing auth-related in `localStorage`, `sessionStorage` or `console`.
   - `AuthPort` via `/auth/me`; a membership picker, with demo mode keeping the remembered stores (`shopDirectory.ts:40`); registration behind sign-in.
   - `StoreOrderPort` and a Seller Centre orders page.
   - Member and invitation pages; a 409 reloads the page.
@@ -724,13 +758,13 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **Contract:** byte-equal schema copies in order-service and inventory-service `src/contractTest`; stores-service validates with `networknt`.
 
-**Gateway:** token relay; no token on the anonymous routes; CSRF on POST; `/internal` denied; `Cookie` stripped; `/v1/**` with a failed session → 401 `ErrorResponse`, never a 302.
+**Gateway and auth-service (ADR 0009):** token relay; no token on the anonymous routes; CSRF on every POST including sign-in; `/internal` denied; client headers stripped; `/v1/**` with a failed session → 401 `ErrorResponse`, never a 302; a new session id at sign-in and after a password change, one `OMS_SESSION` cookie; one test per race (two refreshes, logout vs refresh, password change vs an in-flight request, double submit); every change-password outcome; the limits and a spoofed `X-Forwarded-For`; no secret in any Redis key; log-capture tests with everything at DEBUG: no password, token, secret, `Authorization` value, or IP outside the audit logger; credential failures give one body and one timing floor; Testcontainers Keycloak 26.8.2 for the Keycloak behaviour relied on.
 
 **oms-web:** CSRF header; one 401 retry; nothing written to localStorage; picker, order and member mappers; `ownerId: null`; the architecture check.
 
 **Not automated** (smoke list):
 - Keycloak discovery, and key rotation done with the rule in §6 (no 401);
-- the sign-in round trip through Vite, checking the `redirect_uri`, and logout, checking that the gateway sets the post-logout URI to `http://localhost:5173/` explicitly (with Vite's `changeOrigin`, `{baseUrl}` would resolve to the gateway's own origin), and that the gateway uses its own session cookie name (cookies ignore ports on `localhost`);
+- the sign-in, sign-up, change-password and sign-out round trips through Vite on OMS's own pages (ADR 0009): one `OMS_SESSION` cookie with the gateway's own name (cookies ignore ports on `localhost`), a new session id after sign-in, `Secure` outside local, the XSRF header on every POST;
 - getting an `oms-admin` token;
 - compaction (`kafka-configs --describe --entity-type topics --entity-name MerchantMemberChanged` shows `cleanup.policy=compact`);
 - the Debezium route ("Verify postgres-cdc");
@@ -744,8 +778,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 4. order-service PR A: the consumer, ahead of any producer. **Done.**
 5. stores-service PR A: the producer, in three slices (§10): A1 (OWNER, admin, the event), A2 (invitations), A3 (member edit). The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.
 6. order-service PR B, enforce / enforce. **This closes open question 72.**
-7. oms-gateway.
-8. oms-web PR 1.
+7. Staff sign-in (ADR 0009): 7a the workspace docs; 7b development (the realm); 7c auth-service; 7d oms-gateway.
+8. oms-web PR 1 (the OMS sign-in, sign-up and change-password pages).
 9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1.
 10. inventory-service PR A.
 11. inventory-service PR B.
@@ -760,7 +794,9 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 **Risks**
 - Revocation is eventual: the projection lag.
 - A lost event is repaired only by compaction plus republish.
-- The gateway is a single point of failure.
+- The gateway and auth-service are single points of failure.
+- The password grant (ADR 0009) is removed in OAuth 2.1; Keycloak 26 supports it, and each Keycloak upgrade must be checked for it.
+- The password passes through the gateway and auth-service: their log tests are release blockers.
 - An IdP outage rejects waiting orders (U9) and, after D1, checkouts.
 - The old inventory adjust stays open until inventory PR C.
 - Merchants registered anonymously before stores PR B have no OWNER (local data).
@@ -778,7 +814,7 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 - **17 and 70:** the alerts in §9.
 - **32 and 35:** unchanged.
 
-**New open questions:** recorded as open question 75 in step 1.
+**New open questions:** 75 (step 1; extended for ADR 0009), 77 (forgot password) and 78 (log backend with retention), both 2026-12-15.
 
 **Doc drift found:**
 - The Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}`, which oms-web never calls.
@@ -800,11 +836,13 @@ open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
 - `flows/checkout-placement.md:34-35`.
 - `system-overview.md:85`.
 - `vision.md`: the roadmap.
-- `glossary.md`.
-- `delivery.md`: the new oms-gateway repo, its branches and CI.
-- `CLAUDE.md`: an `oms-gateway` row, and a note on system rule 4.
-- `repos.txt`.
-- Facts extraction for oms-gateway (`scripts/extract_facts.py:272` finds every `@SpringBootApplication`; check the generated file).
+- `glossary.md` (handle: done with ADR 0009).
+- `delivery.md`: the new oms-gateway and auth-service repos, their branches and CI (no `core-pin` for the gateway).
+- `CLAUDE.md`: `oms-gateway` and `auth-service` rows (with ports); the edge exception to system rule 3 stays in ADR 0009 and `sa-ddd-hexagonal` (the file's size budget).
+- `integration.md` → *Synchronous calls between services*: gateway → auth-service; the `/auth/**` Front-end consumers row; `domain-map.md`: auth-service owns no data, Keycloak owns the users. Added by the PR that builds each (7c, 7d, 8).
+- An owning expert agent for oms-gateway and auth-service (`identity-expert`), with the first auth-service PR.
+- `repos.txt`: auth-service too.
+- Facts extraction for oms-gateway and auth-service (`scripts/extract_facts.py:272` finds every `@SpringBootApplication`; check the generated file).
 
 **Skills and agents** (level 1, `docs-reviewer`)
 - `sa-multitenancy-security`: its `current-state.md`.
@@ -831,13 +869,14 @@ open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
 | inventory-service | PR A, B and C branches (`feature/…`) | `develop` |
 | oms-web | `feature/staff-sign-in`, then `feature/inventory-scoped-paths` | `develop` |
 | oms-core | `feat/security-support` | `master` (the user merges) |
-| development | `feat/identity` | `master` |
+| development | `feat/identity`, then `feat/auth-clients` (ADR 0009) | `master` |
 | oms-workspace | `docs/…` per step | `master` |
 | oms-gateway | new repo | `develop` |
+| auth-service | new repo | `develop` |
 
 ### 15. Review
 
-Level 2 with `plan-reviewer`: 5 rounds, last verdict APPROVE. The edits after round 5 and U15 were not re-reviewed; each step's `/ship` plan review covers its detail.
+Level 2 with `plan-reviewer`: 5 rounds, last verdict APPROVE. The edits after round 5 and U15 were not re-reviewed; each step's `/ship` plan review covers its detail. The ADR 0009 redesign of steps 7–8 (2026-12-15): `oms-architect` analysis with `plan-reviewer`, 3 rounds, each APPROVE WITH CHANGES; round 3 left 7 Must fix whose fixes the user accepted unreviewed, re-checked in each repo's `/ship` plan review.
 
 **Key files**
 - `repos/order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java`

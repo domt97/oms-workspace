@@ -1,6 +1,6 @@
 # ADR 0008 — Store staff identity and access: OIDC through a gateway, membership owned by stores-service
 
-Status: Accepted (2026-11-29). Not built yet; the rollout order is below. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
+Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Not fully built yet; the rollout order is below. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
 BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closes when built: 72, 65, 6, 52 (33 keeps its rate-limit and Q37 parts).
 
 ## Context
@@ -36,7 +36,7 @@ Alternatives considered:
   nothing written; a member whose role is too low → 403. They change in place, without a `/v2` (approved exception to
   `sa-api-design` rule 8: no caller of the order endpoints, and oms-web moves first).
 
-**Browser sessions: `oms-gateway`.**
+**Browser sessions: `oms-gateway`.** *Partly superseded by ADR 0009 (2026-12-15): staff sign in on OMS's own form, and the gateway calls a new auth-service, the only caller of Keycloak, instead of signing in with `oauth2Login`. Still standing: the session in Redis behind an httpOnly cookie, CSRF, the relayed token, the 401 that is never a redirect, the paths never routed, and `oms-admin` (except that `oms-gateway` now has a service account to call auth-service).*
 - A new edge service (Spring Cloud Gateway, no database) signs the user in (`oauth2Login`, under `/auth/**`), keeps the
   session in Redis behind an httpOnly, SameSite=Lax cookie, enforces CSRF (cookie to header) and relays the access token
   to the services (`TokenRelay`). JavaScript never sees a token.
@@ -83,8 +83,8 @@ repo): `architecture/plans/store-staff-auth.md`.
 5. stores-service: members, invitations and the event. The new endpoints require a token and their policy from the
    start; the existing endpoints run in `optional` mode, internal in `open`.
 6. order-service: enforce on the store-order endpoints (closes open question 72).
-7. oms-gateway.
-8. oms-web: sign-in through the gateway, a membership picker, the staff orders page.
+7. oms-gateway — replaced by ADR 0009's steps 7a–7d (the realm, auth-service, oms-gateway).
+8. oms-web: sign-in through the gateway (on OMS's own form, ADR 0009), a membership picker, the staff orders page.
 9. stores-service: enforce on every seller endpoint; registration requires a signed-in user (BREAKING for oms-web, which
    moved in step 8).
 10. inventory-service: projection, then merchant-scoped seller paths; oms-web moves to them; then the old paths go
@@ -95,8 +95,8 @@ repo): `architecture/plans/store-staff-auth.md`.
 ## Consequences
 - Revocation is eventual: it waits for the projection lag. A stuck consumer keeps a removed member's access; the alert on
   consumer lag and on the member DLT is the guard (open question 70).
-- The gateway and the IdP are new single points of failure for every signed-in user; both must run highly available
-  outside local.
+- The gateway and the IdP (and, with ADR 0009, auth-service) are new single points of failure for every signed-in user;
+  they must run highly available outside local.
 - Every seller call adds a token check and one indexed lookup in the projection.
 - Local development needs Keycloak and Redis running.
 - During the rollout, inventory's old adjust and stock-movements endpoints stay anonymous until step 10, and merchants

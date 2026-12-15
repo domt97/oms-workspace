@@ -15,6 +15,9 @@ user-invocable: false
 6. **ACL for every inbound integration.** External DTO → command at the edge; domain types never depend on another context's schema.
 7. **Shared kernel is small.** Put something in `oms-core` only if ≥2 contexts need *the same meaning*. A type that merely looks similar stays in each context. Changes to `oms-core` are contract changes: they reach a service only when it bumps `coreVersion` (ADR 0005), and a breaking change is a MAJOR release.
 8. **Use cases are verbs of the business** (`ReserveStock`, `CloseStore`), not CRUD on tables.
+9. **Edge components are not bounded contexts.** `oms-gateway` has no domain model and no business data: no domain or
+   application layer, no database, no oms-core (ADR 0009). It enforces edge policies only (session, CSRF, the
+   per-address limits of BR-USR-10, the BR-USR-12 audit). Do not flag that; flag any other business rule that moves into it.
 
 ## Checklist
 - [ ] Which aggregate owns the rule? Is it enforced inside the aggregate (domain test proves it)?
