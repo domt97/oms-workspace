@@ -6,6 +6,7 @@
 | Tenant | Former name of **merchant** in code (renamed 2026-10). Do not use it in new designs. |
 | Store | A branch of a merchant; has config, address, business hours, availability windows, its own catalog and stock. |
 | Customer | A platform user; one account buys from every merchant. |
+| Handle | A staff member's sign-in name, chosen at sign-up: 3–64 characters `a-z 0-9 . _ -`, unique, no email (BR-USR-08). Shown to its owner as the display name; never logged. Not the identity: that is the identity provider's subject (`UserId`). |
 | Checkout | One customer action that turns a cart into one order per store, with one payment. |
 | Store product | A product owned by a store (own catalog), status `DRAFT/ACTIVE/INACTIVE`. |
 | SKU | Sellable variant of a store product (price, dimensions). Inventory is tracked per (store, SKU). |

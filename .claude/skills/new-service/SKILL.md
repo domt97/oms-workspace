@@ -23,3 +23,8 @@ Rules: `sa-ddd-hexagonal`, `sa-messaging-events`, `sa-multitenancy-security`. De
 8. **Web**: if oms-web has a browser-local stand-in for this context, plan its replacement with `web-expert`.
 
 Done when a fresh clone can run the service locally, CI is green, and the generated facts show no contract note.
+
+An **edge component** with no domain model and no business data, enforcing edge policies only (`oms-gateway`, ADR 0009:
+session, CSRF, the BR-USR-10 per-address limits, the BR-USR-12 audit) skips steps 4, 5 and 7 and the oms-core
+pin; it still gets its repository, CI, `CLAUDE.md`, the workspace rows and an owner among the expert agents. A service
+with no data of its own (`auth-service`) skips step 4 and keeps every other step.
