@@ -80,5 +80,7 @@ Replaces steps 7 and 8 of ADR 0008; steps 1–6 are built, steps 9–11 are unch
 - Users must learn that the OMS form is where their password goes, which a look-alike page could copy (phishing).
 - auth-service is a new single point of failure for sign-in, refresh and account actions; with Keycloak and the gateway
   it must run highly available outside local (open question 75). Relayed tokens keep working until they expire.
-- auth-service's admin right covers the whole realm until fine-grained admin permissions narrow it (a gate before any
-  shared environment).
+- auth-service's admin right is narrowed by fine-grained admin permissions to the members of a `staff` group (no admin
+  role): it can never read or change a platform admin or a service account, grant a role or impersonate. Within
+  `staff` it manages everything (credentials, required actions, enable/disable). A platform admin must never be put in
+  `staff`.
