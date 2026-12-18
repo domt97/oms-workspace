@@ -2,10 +2,13 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/repos/auth-service" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/repos/development" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/repos/inventory-service" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/repos/oms-core" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/repos/stores-service" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/repos/oms-gateway" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/repos/oms-web" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/repos/order-service" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/repos/stores-service" vcs="Git" />
   </component>
 </project>
