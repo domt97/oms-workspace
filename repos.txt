@@ -5,3 +5,5 @@ domt97/inventory-service
 domt97/development
 domt97/oms-web
 domt97/order-service
+domt97/oms-gateway
+domt97/auth-service
