@@ -1,6 +1,7 @@
 # ADR 0009 — Staff sign-in through an OMS form and auth-service
 
-Status: Accepted (2026-12-15). Not built yet; the rollout order is below. Partly supersedes ADR 0008's *Browser sessions*
+Status: Accepted (2026-12-15). Built: 7a, 7b, and auth-service's sign-in, refresh and sign-out (7c); the rest of the
+rollout is below. Partly supersedes ADR 0008's *Browser sessions*
 section (its sign-in, T2 in `plans/store-staff-auth.md`) and amends its T9. Everything else in ADR 0008 stands: Keycloak as the
 identity provider, tokens carrying only the user, membership owned by stores-service and projected by event, the
 status codes. Rules: BR-USR-07..13, BR-MER-06, BR-MER-07, BR-MER-10.
@@ -33,15 +34,16 @@ Alternatives considered:
   it enforces edge policies only (session, CSRF, the per-address limits of BR-USR-10, the BR-USR-12 audit), and any
   other rule belongs to a context.
 - **auth-service** (new, internal only, oms-core, hexagonal, no database; a Redis counter of its own for the
-  per-(handle, address) limit) is the only component that talks to Keycloak:
-  the password grant on client `oms-auth`, refresh and logout, and the admin API on client `oms-auth-admin` for sign-up,
-  change password and signing out every session. It answers only the gateway (`/internal/v1/auth/**`, a
-  client-credentials token with audience `oms-auth-internal` and `azp` = `oms-gateway`, the latter checked by a JWT
-  validator of its own). The `userId` of every account
+  per-(handle, address) limit, its Redis user and ACL outside local in open question 75) is the only component that talks to Keycloak:
+  the password grant on client `oms-auth`, refresh and logout, and the admin API on client `oms-auth-admin` for the staff and platform-admin check after a
+  sign-in (BR-USR-13), sign-up, change password and signing out every session. It answers only the gateway (`/internal/v1/auth/**`, a
+  client-credentials token with audience `oms-auth-internal` and `azp` = `oms-gateway`, the latter checked by an
+  authorization rule of its own: 403 for any other client). The `userId` of every account
   action comes from the gateway session, never from the browser.
 
 **Keycloak clients.** `oms-auth`: confidential, direct grant only, audience `oms-api`, scope `basic` (tokens carry no
-name or email). `oms-auth-admin`: service account only, `manage-users`. `oms-gateway`: service account only, audience
+name or email). `oms-auth-admin`: service account only, with fine-grained admin permissions on the members of the `staff` group
+only (no admin role; see *Consequences*). `oms-gateway`: service account only, audience
 `oms-auth-internal` only (its `oms-api` audience is removed, or its token would pass `/v1` as a user). `oms-admin` (T9)
 is unchanged (public, PKCE, used directly inside the network, so every admin action records the admin's `sub`): platform admins keep signing in on Keycloak's own page and are refused on the OMS form (BR-USR-13).
 Resource servers need no change: same issuer, audience `oms-api`, `sub` = `UserId`.
