@@ -1,4 +1,42 @@
 {
+  "auth-service": {
+    "aggregates": [
+      "AccessToken",
+      "RefreshToken",
+      "SecretText",
+      "TokenGrant"
+    ],
+    "branch": "develop",
+    "contract_events": [],
+    "contract_events_missing": [],
+    "listeners": [],
+    "migrations": {
+      "latest": null,
+      "tables": []
+    },
+    "outbound_clients": [],
+    "published_events": [],
+    "published_without_contract": [],
+    "rest": [
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#refresh",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/refreshes",
+        "visibility": "internal"
+      },
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#signOut",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/sign-outs",
+        "visibility": "internal"
+      }
+    ],
+    "use_cases": []
+  },
   "development": {
     "branch": "master",
     "compose_services": [
