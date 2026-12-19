@@ -6,7 +6,7 @@ releasing oms-core.
 
 ## Branch model
 
-- Service repos (`stores-service`, `inventory-service`, `order-service`) and `oms-web`: `master` is the release branch; **`develop`** is the
+- Service repos (`stores-service`, `inventory-service`, `order-service`, `auth-service`) and `oms-web`: `master` is the release branch; **`develop`** is the
   integration branch and the GitHub default branch (new PRs and clones target `develop`).
   Branch features/fixes **from `develop`** and open PRs **into `develop`**; `master` only receives `develop` via release PRs.
 - `oms-workspace`: `master` is protected. Every change (docs, agents, skills, scripts, workflows)
@@ -26,13 +26,15 @@ releasing oms-core.
 - Infra: `cd repos/development/docker && docker compose up -d`, then Terraform in `repos/development/docker/infra/local`.
   Keycloak (sign-in, http://localhost:8180) needs up to a minute to become healthy; an optional git-ignored
   `repos/development/docker/keycloak/secrets/keycloak.env` overrides its local secrets (`development` `docs/local-data.md`, *Keycloak*).
-- Service: `./gradlew bootRun --args='--spring.profiles.active=localdev'`. Swagger at `/swagger-ui.html`.
+- Service: `./gradlew bootRun --args='--spring.profiles.active=localdev'`. Swagger at `/swagger-ui.html`. auth-service
+  (8088) has no Swagger (internal endpoints only) and needs the local Keycloak (Redis is optional: without it the sign-in counter fails open); outside `localdev` its secrets
+  have no default (auth-service `CLAUDE.md`, *Build & run*).
 - Web: Node 20.19+ or 22.12+; in `repos/oms-web` run `npm install`, then `npm run dev` → http://localhost:5173
   (Seller Centre `/seller`). It proxies to the services on 8048 / 8058. `npm run check` = typecheck + layer rule + tests.
 
 ## CI (GitHub Actions, `.github/workflows/ci.yml` in each code repo)
 
-- **stores-service, inventory-service, order-service:** `./gradlew test` on every PR and push to `develop`/`master`, against the **pinned
+- **stores-service, inventory-service, order-service, auth-service:** `./gradlew test` on every PR and push to `develop`/`master`, against the **pinned
   `coreVersion`** from GitHub Packages (no oms-core checkout; `GITHUB_TOKEN` with `packages: read`). Job **`core-pin`** fails
   while `coreVersion` is a pre-release (`-rc.N`). Test reports are uploaded as an artifact on failure.
 - **oms-core:** its own tests plus a dry run of the publication files (POM, Gradle module metadata); on PRs, `release-version`
@@ -48,7 +50,8 @@ releasing oms-core.
   A service PR whose pinned version is not published yet has a red `test`: never merge it before the Publish run is green.
   Breaking change in oms-core = MAJOR version (oms-core `README.md`).
 - **inventory-service**, **order-service** and **stores-service** also have a job **`Integration tests`** (`./gradlew integrationTest`: Testcontainers Postgres on the
-  runner's Docker; native SQL, constraints, locks, races; stores-service so far covers its member tables, the rest of its SQL is not). It is not a required check yet. Everything else is unit tests
+  runner's Docker; native SQL, constraints, locks, races; stores-service so far covers its member tables, the rest of its SQL is not).
+  auth-service's `Integration tests` job runs a Keycloak and a Redis container instead (sign-in, the counter, the timing floor). It is not a required check yet. Everything else is unit tests
   only (no Docker): Debezium and Kafka behaviour stay manual checks.
 - **oms-workspace:** `Script tests` runs the unit tests (`python3 -m unittest discover -s scripts/tests`: the facts
   extractor, the git guard hook, the lint) and then `python3 scripts/lint_workspace.py` on PRs that touch `scripts/`,

@@ -10,14 +10,15 @@ repo into `repos/` so Claude can reason about the whole system.
 
 | Repo | Path | Role | Port |
 |------|------|------|------|
-| `stores-service` | `repos/stores-service` | Store bounded context: merchants and their members (ADR 0008), stores, own products (SKU, images), collections, business hours, availability. Publishes `ProductCreated`, `ProductUpdated`, `MerchantMemberChanged` via outbox. | 8048 |
+| `stores-service` | `repos/stores-service` | Store bounded context: merchants and their members (ADR 0008), stores, own products (SKU, images), collections, business hours, availability. | 8048 |
 | `inventory-service` | `repos/inventory-service` | Inventory bounded context: stock per (store, SKU), reservations, stock movement audit. | 8058 |
 | `order-service` | `repos/order-service` | Order context (ADR 0007): checkout intake and placement, one order per store, the stock saga with inventory (ADR 0006), store accept/reject. `PlaceCheckout` off until the go-live gates (D1). | 8068 |
-| `oms-core` | `repos/oms-core` | Shared kernel, published to GitHub Packages by version (services pin `coreVersion`; composite build locally, ADR 0005): typed IDs, `AggregateRoot`, `Money`/`Address`, exceptions, `@UseCase`/`@WebAdapter`/`@PersistenceAdapter`, S3, Excel import template. | – |
-| `development` | `repos/development` | Local infra: docker-compose (Kafka, Kafka Connect + Debezium, Schema Registry, Postgres 16, Redis, Keycloak, LocalStack) and Terraform for LocalStack (S3, SQS, EventBridge). | – |
-| `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls stores-service and inventory-service through a proxy on `/v1/store/` and `/v1/inventory/`; cart, orders and sign-in are browser-local stand-ins until those services exist. Architecture in `docs/architecture.md`. | 5173 (dev) |
+| `oms-core` | `repos/oms-core` | Shared kernel, published to GitHub Packages by version (services pin `coreVersion`; composite build locally, ADR 0005): typed IDs, `AggregateRoot`, `Money`/`Address`, exceptions, use-case and adapter annotations, security, S3, Excel import. | – |
+| `development` | `repos/development` | Local infra: docker-compose (Kafka + Debezium, Postgres 16, Redis, Keycloak, LocalStack…) and Terraform for LocalStack. | – |
+| `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls stores-service and inventory-service through a proxy on `/v1/store/` and `/v1/inventory/`; cart, orders and sign-in are browser-local stand-ins until those services exist. | 5173 (dev) |
+| `auth-service` | `repos/auth-service` | Staff sign-in, refresh and sign-out in front of Keycloak, for oms-gateway only (ADR 0009); no database. | 8088 |
 
-Not built yet but referenced in code: **promotion-service** (`PromotionServiceClient`).
+Not built yet: **promotion-service** (`PromotionServiceClient`), **oms-gateway** (empty repo, ADR 0009 step 7d).
 
 ## Where to look
 
@@ -34,7 +35,7 @@ Not built yet but referenced in code: **promotion-service** (`PromotionServiceCl
 | **Extracted facts (generated from code, ground truth)** | `architecture/generated/<repo>.md`, `facts.json` |
 | Known gaps and doc/code drift | `architecture/open-questions.md` |
 | How to work inside one service (layout, checklist, invariants) | `repos/<service>/CLAUDE.md` |
-| Front-end layers, dependency rule, which backend endpoints the web uses and its temporary stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
+| Front-end layers, the endpoints the web uses, its stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
 | Solution-architect rules by concern, and which one to open for a change | `.claude/skills/sa-*/SKILL.md`; routing table in `sa-analysis-checklist` §9 |
 | Branch model, build and run, CI, oms-core releases | `architecture/delivery.md` |
 
@@ -52,7 +53,7 @@ Not built yet but referenced in code: **promotion-service** (`PromotionServiceCl
 ## How to work
 
 - **Analyse a feature or change:** `/feature-impact`. It decides which contexts are affected, hands multi-context work to
-  the `oms-architect` agent (which asks `store-expert`, `inventory-expert`, `order-expert`, `platform-expert`, `web-expert`) and writes the standard report.
+  the `oms-architect` agent (which asks `store-expert`, `inventory-expert`, `order-expert`, `identity-expert`, `platform-expert`, `web-expert`) and writes the standard report.
   Start from the map, not the code: `system-overview.md`, `domain-map.md`, then only the rules, integration sections and
   flow the feature touches. In a service, read `repos/<service>/CLAUDE.md` first, then `application/usecase` and `domain/model`.
 - **Business rules:** design only on ✅ (in code) and 🟢 (decided) rules, or on ones the user confirmed in this conversation.
