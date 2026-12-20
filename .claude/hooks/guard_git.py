@@ -13,7 +13,8 @@ instead and blocks:
 - `gh pr merge` on oms-core (only the user merges oms-core PRs);
 - `gh api` calls that merge an oms-core PR, write a tag or a release, write `master`/`develop`, or delete a branch.
 
-Everything else gets no opinion: the settings.json rules still ask before a commit, push, merge or PR.
+Everything else gets no opinion: the settings.json rules allow a commit, push or `gh pr create` (Claude runs them only
+when the user asks, CLAUDE.md) and still ask before a merge, rebase, reset or tag.
 
 Limits. This reads the command line only. It does not see inside a script the command runs, a here-document fed
 to a shell (`bash <<EOF`), `find -exec`, a git alias, or a variable it cannot resolve (a variable used as the branch
@@ -23,7 +24,10 @@ in CLAUDE.md hold whether or not something blocks.
 
 Contract (Claude Code hooks): JSON on stdin, exit 0 = no opinion, exit 2 = blocked and stderr is shown to Claude.
 The guard fails closed on its own errors: unreadable input or an internal error also exits 2. What it cannot catch
-is not running at all (no `python3`) or being stopped by the hook timeout; the `ask`/`deny` rules still apply then.
+is not running at all (no `python3`) or being stopped by the hook timeout. The settings.json deny rules still block
+the usual force and `master`/`develop` spellings then, but not a push of the current branch named some other way
+(e.g. `git push origin $(git branch --show-current)` while on develop) or a force written as combined short flags
+(`-uf`): commit and push are allowed without a prompt.
 Only the Python standard library is used. Tests: python3 -m unittest discover -s scripts/tests
 """
 from __future__ import annotations
