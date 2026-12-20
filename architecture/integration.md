@@ -104,9 +104,9 @@ for oms-web yet; actuator is on the management port only (9068), never routed.
 Staff sessions in front of Keycloak (ADR 0009, BR-USR-07..13). Every call needs a client-credentials token of audience
 `oms-auth-internal` whose `azp` is `oms-gateway` (401 without one, 403 FORBIDDEN for another client); JSON only, bodies up
 to 4 KB, `Cache-Control: no-store`. Not routed by the gateway to the browser: the gateway's own `/auth/**` handlers call
-it and keep the tokens. Every 4xx and 503 is an `ErrorResponse`; 503 `AUTH_UNAVAILABLE` carries `Retry-After`. The
+it and keep the tokens. Every 4xx and 503 is an `ErrorResponse`; every 503 carries `Retry-After`. The
 caller's timeout must be longer than each budget: sign-in 5 s, refresh 4 s, sign-out 3 s, sign-up 6 s, sign out
-everywhere 4 s. The `userId` in a path is the signed-in user's own, taken from the gateway session, never the browser.
+everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in user's own, taken from the gateway session, never the browser.
 
 | Method | Path | Request | Answers |
 |--------|------|---------|---------|
@@ -115,6 +115,7 @@ everywhere 4 s. The `userId` in a path is the signed-in user's own, taken from t
 | POST | `/sign-outs` | `{refreshToken}` | 204, also when the session is already over; 400; 503 |
 | POST | `/users` (sign-up) | `{username, password}` + header `X-Oms-Client-Ip` | 201 `{userId}` (the user is created in `staff`; no session: the gateway signs in afterwards); 400 VALIDATION; 409 HANDLE_TAKEN (sign-up tells by rule that a handle is taken, BR-USR-08); 422 PASSWORD_POLICY (BR-USR-09); 503 AUTH_UNAVAILABLE (the user may then exist: a retry answers 409). No per-address limit here: the gateway owns BR-USR-10's 10 sign-ups per hour |
 | POST | `/users/{userId}/sessions/sign-out` (sign out everywhere) | `{}` | 204, every session of the user ended (also for an account outside `staff`: nothing is done); 400 (`userId` not a lower-case UUID); 503 AUTH_UNAVAILABLE |
+| POST | `/users/{userId}/password` (change password) | `{currentPassword, newPassword}` + header `X-Oms-Client-Ip` | 200 `{outcome: CHANGED, otherSessionsSignedOut, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}` (the gateway swaps in the new tokens) or `{outcome: CHANGED_SIGNED_OUT, otherSessionsSignedOut}` (no tokens: the gateway deletes the session). `otherSessionsSignedOut: false`, with either outcome, means other sessions may still be open: the user is told and offered sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 422 CURRENT_PASSWORD_INVALID (also an account Keycloak refuses the grant for: locked for a while, disabled), 422 PASSWORD_POLICY (BR-USR-09, also the last 3 passwords), 429 RATE_LIMITED + `Retry-After` (the sign-in counter), 503 AUTH_UNAVAILABLE; **not changed, session deleted:** 401 SESSION_ENDED (not staff or a platform admin). **Anything else** — 503 PASSWORD_CHANGE_UNKNOWN, a 500, no answer — may have changed it: the gateway deletes the session. auth-service pins this list in `AuthControllerSliceTest.changePasswordAllowList`. One change at a time per user is the gateway's lease: auth-service does not serialise changes |
 
 ## Planned synchronous calls (Cart + Order MVP, ADR 0007)
 
@@ -164,4 +165,4 @@ The table below says what depends on them.
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
 | oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Planned (step 7d): the gateway's `/auth/**` handlers and its token relay; it never retries a `POST /auth/**` |
-| auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up and sign out everywhere use their own), each call bounded by a deadline (auth-service `CLAUDE.md`) |
+| auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |

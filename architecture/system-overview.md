@@ -24,7 +24,7 @@ flowchart LR
     WEB[oms-web<br/>storefront + Seller Centre] -- /v1/store --> SAPI
     WEB -- /v1/inventory --> IAPI
     SUC -. checkItemDetail .-> IAPI
-    GW[oms-gateway<br/>not built] -. /internal/v1/auth .-> AUTH[auth-service<br/>sign-in, sessions, sign-up]
+    GW[oms-gateway<br/>not built] -. /internal/v1/auth .-> AUTH[auth-service<br/>sign-in, sessions, accounts]
     AUTH --> KC[Keycloak]
     AUTH --> RC[(Redis: sign-in counters)]
 ```
