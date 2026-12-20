@@ -7,6 +7,7 @@
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/auth/refreshes` | `AuthController#refresh` |
+| internal (hidden) | POST | `/internal/v1/auth/sign-ins` | `AuthController#signIn` |
 | internal (hidden) | POST | `/internal/v1/auth/sign-outs` | `AuthController#signOut` |
 
 ## Consumed (listeners)
@@ -26,6 +27,9 @@
 ## Aggregates / domain models
 
 - `AccessToken`
+- `ClientIp`
+- `Handle`
+- `Password`
 - `RefreshToken`
 - `SecretText`
 - `TokenGrant`

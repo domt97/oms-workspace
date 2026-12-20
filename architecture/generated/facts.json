@@ -2,6 +2,9 @@
   "auth-service": {
     "aggregates": [
       "AccessToken",
+      "ClientIp",
+      "Handle",
+      "Password",
       "RefreshToken",
       "SecretText",
       "TokenGrant"
@@ -24,6 +27,14 @@
         "hidden": true,
         "method": "POST",
         "path": "/internal/v1/auth/refreshes",
+        "visibility": "internal"
+      },
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#signIn",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/sign-ins",
         "visibility": "internal"
       },
       {
