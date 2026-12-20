@@ -40,6 +40,17 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 **Consumes:** `ProductCreated` and `ProductUpdated` (Kafka) → create missing SKUs and set inventory status, through a per-product version gate (`product_catalog_versions`); failures to `<topic>.DLT`; reservation-expire tick (EventBridge → SQS) → expires overdue reservations; the stock commands `ReserveStock`, `ConfirmStockReservation`, `ReleaseStockReservation` (Kafka, ADR 0006; `ReserveStockConsumer`, `ConfirmStockReservationConsumer`, `ReleaseStockReservationConsumer`; failures to `<topic>.DLT`; no producer until order-service is built).
 **Publishes:** the stock replies through `outbox_events` (V5; rows inserted and deleted in the same transaction, published by Debezium from the WAL; connector `inventory-outbox-cdc`): `StockReserved`, `StockReservationRejected`, `StockReservationConfirmed`, `StockReservationConfirmationFailed`, `StockReservationReleased`, `StockReservationExpired`. Also in DB `inventory`, owned by the connector setup and not by Flyway: table `debezium_heartbeat` (heartbeat rows only, no merchant data).
 
+## Identity — `auth-service` (ADR 0009)
+
+**Owns:** no business data and no database. Keycloak (realm `oms`) owns the staff accounts and their credentials;
+auth-service is the only component that talks to it for them (the password grant, refresh and logout on client
+`oms-auth`; the admin API on `oms-auth-admin`, limited to the `staff` group: the account read after a sign-in, creating
+a user into `staff` at sign-up, and signing a user out everywhere). Membership of a merchant stays in
+stores-service (ADR 0008). Redis holds only short-lived sign-in attempt counters, keyed by an HMAC of (handle, client
+address), never the handle itself. Endpoints: `integration.md` → *REST — auth-service*; the sign-in order and its
+invariants: auth-service `CLAUDE.md`.
+**Consumes / publishes:** nothing (no events, no outbox).
+
 ## Shared kernel — `oms-core`
 
 Typed IDs: `MerchantId`, `StoreId`, `ProductId`, `SKU`, `InventoryId`, `OrderId`, `OrderItemId`,
@@ -58,4 +69,5 @@ Full target picture (subdomains, context map, roadmap): `vision.md`.
 |---------|------------------------|------------------|
 | Cart (`cart-service`, planned, DB `cart`) | One cart per customer across stores; checkout sends `PlaceCheckout` (ADR 0007) | none yet |
 | Order (`order-service`, `repos/order-service`, port 8068, DB `orders`: `outbox_events`, `checkouts`, `orders`, `order_lines`, `store_day_counters`, `order_transitions`, `store_access` (a read model of stores-service's memberships from `MerchantMemberChanged`, ADR 0008; not the source of truth); **checkout intake, placement and store accept/reject built** — PlaceCheckout consumed (listener off until the go-live gates, D1), orders placed, the stock saga to CONFIRMED with reserve timeout and confirm/release re-send; then auto-accept or the store's accept/reject over REST (`/v1/order/merchants/{merchantId}/stores/{storeId}/orders`, `integration.md`; a user token and a `store_access` check on every call, the caller recorded on staff decisions) with the 5-minute deadline job; the `orders` row carries the acceptance snapshot and decision (V4; their CHECKs V5); cancel, delivery not built) | Checkout placement and the order saga: one order per store, line snapshots, stock commands (ADR 0006), accept/reject, mock delivery partner, COD reconciliation (ADR 0007) | inventory's stock command consumers (ADR 0006), `OrderId` in oms-core |
+| Edge (`oms-gateway`, port 8078; ADR 0009 step 7d, repo empty) | The only edge: routes, the staff session in Redis (cookie, CSRF), the tokens kept server-side and relayed, the per-address limits (BR-USR-10), the audit (BR-USR-12); no domain model, no business data | none yet |
 | Promotion (`promotion-service`) | Pricing rules / discounts | Empty `PromotionServiceClient` |
