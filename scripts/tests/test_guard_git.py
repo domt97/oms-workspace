@@ -235,7 +235,7 @@ class GuardGitTest(unittest.TestCase):
         self.assertNoOpinion("git push origin candidate", "repos/inventory-service")  # no such tag there: a branch name
         self.assertNoOpinion("git push -u origin v2-migration", "repos/stores-service")
 
-    def test_a_push_of_the_working_branch_is_left_to_the_ask_rule(self) -> None:
+    def test_a_push_of_the_working_branch_is_left_to_the_settings_rules(self) -> None:
         self.assertAllNoOpinion((
             "git push -u origin feature/x",
             "git push origin feature/x",
@@ -477,6 +477,82 @@ class GuardGitTest(unittest.TestCase):
                     mirror = "Bash(git * " + rule[len("Bash(git "):]
                     with self.subTest(kind=kind, rule=rule):
                         self.assertIn(mirror, rules)
+
+        # allow is mirrored only for `git -C <dir>`: `git * push *` would also allow `git submodule foreach 'git push …'`
+        allow = settings["permissions"]["allow"]
+        for rule in allow:
+            with self.subTest(kind="allow", rule=rule):
+                self.assertFalse(rule.startswith("Bash(git * "), "allow must not use the broad git * mirror")
+                if rule.startswith("Bash(git ") and not rule.startswith("Bash(git -C "):
+                    self.assertIn("Bash(git -C * " + rule[len("Bash(git "):], allow)
+        for denied in ("Bash(git push)", "Bash(git push * HEAD)", "Bash(git push *:develop*)",
+                       "Bash(git push *--force*)", "Bash(git submodule foreach *)"):
+            with self.subTest(denied=denied):
+                self.assertIn(denied, settings["permissions"]["deny"])
+
+
+class SettingsGlobTest(unittest.TestCase):
+    """The settings.json rules against command lines. This copies Claude Code's matching (each `*` is any text, the
+    rule matches the whole command; deny over ask over allow); it is not Claude Code itself."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import re
+        perms = json.loads(SETTINGS.read_text(encoding="utf-8"))["permissions"]
+
+        def compile_rules(kind: str) -> list:
+            out = []
+            for rule in perms.get(kind, []):
+                if rule.startswith("Bash(") and rule.endswith(")"):
+                    body = rule[len("Bash("):-1]
+                    out.append(re.compile("^" + ".*".join(re.escape(part) for part in body.split("*")) + "$", re.S))
+            return out
+
+        cls.rules = {kind: compile_rules(kind) for kind in ("allow", "ask", "deny")}
+
+    def decide(self, command: str) -> str:
+        """Each part of `a && b`, `a; b`, `a || b` is checked: any deny wins, then any ask; allow needs every part
+        (a `cd` counts as allowed)."""
+        import re
+        parts = [p.strip() for p in re.split(r"&&|\|\||;", command) if p.strip()]
+        verdicts = []
+        for part in parts:
+            verdict = "none"
+            for kind in ("deny", "ask", "allow"):
+                if any(r.match(part) for r in self.rules[kind]):
+                    verdict = kind
+                    break
+            verdicts.append("allow" if verdict == "none" and part.startswith("cd ") else verdict)
+        for kind in ("deny", "ask", "none"):
+            if kind in verdicts:
+                return kind
+        return "allow"
+
+    def test_pushes_that_must_never_run_are_denied_without_the_hook(self) -> None:
+        for command in ("git -C repos/x push", "git push", "cd repos/x && git push -u origin HEAD",
+                        "git push origin feature:develop", "git push origin HEAD:refs/heads/master",
+                        "git push --force-with-lease=x origin b", "git push origin master --no-verify",
+                        "git push origin +feature/x", "git -C repos/x push origin +develop",
+                        "git push -f origin feature/x", "git push origin develop",
+                        "git submodule foreach 'git push origin develop'", "git stash push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command), "deny")
+
+    def test_working_branch_work_runs_without_a_prompt(self) -> None:
+        for command in ("git push -u origin feature/x", "git push origin feature/x",
+                        "git push origin HEAD:feature/x", "git push origin HEAD:refs/heads/feature/x",
+                        "git -C repos/stores-service push -u origin fix/master-data",
+                        "git push -u origin docs/develop-notes",
+                        "git add architecture/x.md", "git -C repos/x add src/A.java",
+                        "git commit -F /tmp/msg.txt", "git -C repos/x commit -F /tmp/msg.txt",
+                        "gh pr create --base develop --head feature/x --title t --body-file /tmp/b.md"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command), "allow")
+
+    def test_history_rewrites_and_tags_still_ask(self) -> None:
+        for command in ("git merge origin/develop", "git rebase develop", "git tag v1", "git -C x reset HEAD~1"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command), "ask")
 
 
 if __name__ == "__main__":

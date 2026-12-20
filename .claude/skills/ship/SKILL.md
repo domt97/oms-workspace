@@ -93,21 +93,20 @@ If it is `master` or `develop`, **stop**: do not commit there. Create the workin
 Same gate for oms-workspace: never commit on its `master`.
 
 Show the user: `git status`, a one-paragraph summary, test result, and the **last review round's verdict** with any
-Must fix left open. **Ask before committing.**
-If the tests did not run locally, say so in the question ("tests did not run here; CI on the PR will be their first run —
-commit and push?").
+Must fix left open. **Commit only when the user asks.** A request to commit covers the push and the PR (step 8) of this work, and a
+request to push or open a PR covers the commit: run them without asking again. If the tests did not run locally, say so ("tests did not run here; CI on the PR will be their first run").
 Never commit IDE files (`.idea/`, `*.iml`) or `memory/`.
 Then:
 ```bash
 git add <only the files of this change>
-git commit -m "<feat|fix>: <what changed>"
+git commit -F <message file in the scratchpad>   # never -m: a message containing "push … develop" matches a deny rule
 git push -u origin <branch>
 ```
 Commit message: imperative, English, `feat:` / `fix:` / `test:` / `docs:` / `refactor:` prefix.
 Same for the oms-workspace docs branch if there is one (commit there separately).
 
-## 8. Pull request into develop — CHECKPOINT
-**Ask before opening the PR.** Always set the base explicitly.
+## 8. Pull request into develop
+**Open the PR only when the user asked** (step 7: a request to commit covers it). Always set the base explicitly.
 If `gh` is not authenticated, ask the user to run `gh auth login` (or give the compare URL below).
 **Never ask the user to paste a token, password or `gh auth token` output into the chat.**
 ```bash
@@ -144,8 +143,8 @@ PR body template:
 
 After opening the PR, check its CI: `gh pr checks <pr-number> --repo domt97/<repo> --watch -i 30`
 (or `gh api 'repos/domt97/<repo>/actions/runs?branch=<branch>'`). A failing run: read the log (`gh run view <id> --log-failed`),
-fix on the same branch, re-run step 4 (tests) and step 5 (review), then go back to step 7: show the diff and **ask before
-committing and pushing** the fix.
+fix on the same branch, re-run step 4 (tests) and step 5 (review), then go back to step 7: show the diff and **commit and
+push** the fix when the user asks.
 
 ## 9. Finish
 Report the PR link(s), the CI result, and anything left for the user. Do not merge, do not delete branches.

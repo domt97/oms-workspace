@@ -59,7 +59,7 @@ Not built yet: **promotion-service** (`PromotionServiceClient`), **oms-gateway**
 - **Business rules:** design only on ✅ (in code) and 🟢 (decided) rules, or on ones the user confirmed in this conversation.
   For 🟡/❓ rules **ask the user** (quote the id) — never invent a business rule.
 - **Implement in a service:** the user runs `/ship <service> <feature|fix> <slug>` (it does not start by itself): branch
-  from `develop`, plan with the domain expert, user approves, implement, test, review, docs, then — after asking — commit,
+  from `develop`, plan with the domain expert, user approves, implement, test, review, docs, then — when the user asks — commit,
   push and a PR **into `develop`**. Several services: `/feature-impact` first, then one `/ship` per service. `oms-web`: same
   steps by hand, `npm run check` instead of `./gradlew test`, keep the layer rule in its `docs/architecture.md`.
 - A backend change to an endpoint listed under *Front-end consumers* in `integration.md` (path, auth, paging cap, response
@@ -93,18 +93,17 @@ into `develop`; `oms-workspace` changes go on `docs/…`, `chore/…`, `ci/…` 
 
 ### Rules for Claude and all agents
 
-- **Never commit, push, merge or open a PR unless the user asked for it in this conversation.** Finishing a task means leaving changes uncommitted for the user to review in IntelliJ.
-- When the user asks to commit: show `git status` / a short summary first, commit only the files of the task, one repo at a time.
+- **Never commit, push, merge or open a PR unless the user asked for it in this conversation.** Finished work stays uncommitted for the user to review.
+- A request to commit covers the push and the PR of that work (and a push or PR request covers its commit); run them without asking again, only the task's files, one repo at a time, the message from a file (`commit -F`). Stop on `master`/`develop`, files outside the task or a blocked command; report commit and PR.
 - Never push to `develop` or `master` of any repo (services, `oms-web` **and** `oms-workspace`), never force-push, never `reset --hard` or delete branches. Push only the working branch, then open a PR: **into `develop`** for services and `oms-web`, **into `master`** for `oms-workspace`.
 - **Only the user creates rc tags** (`git tag`, `gh release`), and only the user merges oms-core PRs: a merge with a bumped
   `version` publishes an oms-core version that can never be changed. Claude may bump `version` in a PR when asked and must
   say in the PR what merging will release.
 - Subagents (`*-expert`, `oms-architect`) are read-only analysts: they never run git write commands.
-- `.claude/settings.json` backs these rules up twice. Its `ask`/`deny` rules match the usual spellings. The hook
-  `.claude/hooks/guard_git.py` parses each Bash command, also behind `git -C …` or `cd … &&`, and blocks: a push to
-  `master`/`develop`, force, delete and tag pushes, `reset --hard`, deleting a branch or tag, creating a tag or release,
-  merging an oms-core PR. It reads the command line only (not scripts, aliases or unknown variables), so these rules hold
-  whether or not something blocks. Do not try to work around a blocked command — report it instead.
+- `.claude/settings.json` allows commit, push and `gh pr create` (run only when asked), asks before merge, rebase,
+  reset and tag, and denies force pushes and pushes to `master`/`develop` in their usual spellings. The hook
+  `.claude/hooks/guard_git.py` blocks the rest it can read (also behind `git -C …` or `cd … &&`; list in its docstring).
+  These rules hold whether or not something blocks. Never work around a blocked command: report it.
 
 ## Keeping this map true
 

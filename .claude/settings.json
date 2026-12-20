@@ -1,20 +1,24 @@
 {
   "permissions": {
-    "ask": [
+    "allow": [
+      "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(git push *)",
+      "Bash(git -C * add *)",
+      "Bash(git -C * commit *)",
+      "Bash(git -C * push *)",
+      "Bash(gh pr create *)"
+    ],
+    "ask": [
       "Bash(git merge *)",
       "Bash(git rebase *)",
       "Bash(git reset *)",
       "Bash(git tag *)",
-      "Bash(git * commit *)",
-      "Bash(git * push *)",
       "Bash(git * merge *)",
       "Bash(git * rebase *)",
       "Bash(git * reset *)",
       "Bash(git * tag *)",
       "Bash(gh release *)",
-      "Bash(gh pr create *)",
       "Bash(gh pr merge *)",
       "Bash(gh api *)"
     ],
@@ -44,7 +48,33 @@
       "Bash(git * reset --hard *)",
       "Bash(git * branch -D *)",
       "Bash(git * branch -d *)",
-      "Bash(git * branch --delete *)"
+      "Bash(git * branch --delete *)",
+      "Bash(git push *:master*)",
+      "Bash(git * push *:master*)",
+      "Bash(git push *:develop*)",
+      "Bash(git * push *:develop*)",
+      "Bash(git push *refs/heads/master*)",
+      "Bash(git * push *refs/heads/master*)",
+      "Bash(git push *refs/heads/develop*)",
+      "Bash(git * push *refs/heads/develop*)",
+      "Bash(git push * master *)",
+      "Bash(git * push * master *)",
+      "Bash(git push * develop *)",
+      "Bash(git * push * develop *)",
+      "Bash(git push *--force*)",
+      "Bash(git * push *--force*)",
+      "Bash(git push)",
+      "Bash(git * push)",
+      "Bash(git push * HEAD)",
+      "Bash(git * push * HEAD)",
+      "Bash(git push * HEAD *)",
+      "Bash(git * push * HEAD *)",
+      "Bash(git push * origin)",
+      "Bash(git * push * origin)",
+      "Bash(git submodule foreach *)",
+      "Bash(git * submodule foreach *)",
+      "Bash(git push * +*)",
+      "Bash(git * push * +*)"
     ]
   },
   "hooks": {
