@@ -16,7 +16,7 @@ repo into `repos/` so Claude can reason about the whole system.
 | `oms-core` | `repos/oms-core` | Shared kernel, published to GitHub Packages by version (services pin `coreVersion`; composite build locally, ADR 0005): typed IDs, `AggregateRoot`, `Money`/`Address`, exceptions, use-case and adapter annotations, security, S3, Excel import. | – |
 | `development` | `repos/development` | Local infra: docker-compose (Kafka + Debezium, Postgres 16, Redis, Keycloak, LocalStack…) and Terraform for LocalStack. | – |
 | `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls stores-service and inventory-service through a proxy on `/v1/store/` and `/v1/inventory/`; cart, orders and sign-in are browser-local stand-ins until those services exist. | 5173 (dev) |
-| `auth-service` | `repos/auth-service` | Staff sign-in, sessions and sign-up in front of Keycloak, for oms-gateway only (ADR 0009); no database. | 8088 |
+| `auth-service` | `repos/auth-service` | Staff sign-in, sessions, sign-up, passwords via Keycloak, for oms-gateway only (ADR 0009); no DB. | 8088 |
 
 Not built yet: **promotion-service** (`PromotionServiceClient`), **oms-gateway** (empty repo, ADR 0009 step 7d).
 
