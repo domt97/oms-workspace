@@ -1,6 +1,6 @@
 ---
 name: identity-expert
-description: Expert on staff identity at the edge (ADR 0009) — auth-service (sign-in, refresh, sign-out in front of Keycloak, attempt counter, timing floor) and oms-gateway (session, CSRF, token relay). Use to assess a change to sign-in, sessions or account actions.
+description: Expert on staff identity at the edge (ADR 0009) — auth-service (sign-in, sessions, sign-up via Keycloak, attempt counter, timing floor) and oms-gateway (session, CSRF, token relay). Use to assess a change to sign-in, sessions or account actions.
 tools: Read, Grep, Glob, Skill
 model: sonnet
 effort: high

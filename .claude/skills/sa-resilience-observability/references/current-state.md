@@ -18,7 +18,7 @@ open-question number is not yet in `architecture/open-questions.md`.
   - products and outbox rows are written in **one transaction** (`TransactionTemplate` in `StoreProductImportHandler.process`; the S3 read and validation run before it), so FAILED means nothing was written. The catch stays outside the transaction: a catch-all inside it would commit products without their events.
 
 **Observability**
-- **auth-service** is the exception: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), two circuit breakers, Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
+- **auth-service** is the exception: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), four circuit breakers (sign-in reads only its two; sign-up and sign out everywhere use their own), Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
 - **No Spring Boot Actuator, no Micrometer, no tracing** in stores-service and inventory-service (`build.gradle`). So there are no health/readiness endpoints, no metrics and no trace ids.
 - Logging:
   - plain-text Logback defaults;

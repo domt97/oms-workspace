@@ -24,7 +24,7 @@ flowchart LR
     WEB[oms-web<br/>storefront + Seller Centre] -- /v1/store --> SAPI
     WEB -- /v1/inventory --> IAPI
     SUC -. checkItemDetail .-> IAPI
-    GW[oms-gateway<br/>not built] -. /internal/v1/auth .-> AUTH[auth-service<br/>sign-in, refresh, sign-out]
+    GW[oms-gateway<br/>not built] -. /internal/v1/auth .-> AUTH[auth-service<br/>sign-in, sessions, sign-up]
     AUTH --> KC[Keycloak]
     AUTH --> RC[(Redis: sign-in counters)]
 ```
@@ -34,7 +34,7 @@ flowchart LR
 Java 17 · Spring Boot 3.2.3 · Spring Data JPA / Hibernate 6.4 · PostgreSQL 16 + Flyway ·
 MapStruct 1.6.3 · Lombok · SpringDoc OpenAPI · Kafka (spring-kafka) · Spring Cloud AWS SQS ·
 AWS SDK v2 (S3; stores-service signs presigned PUTs and the oms-web Seller Centre uploads import files straight to S3; real-environment setup: open question 57) · Gradle; `oms-core` pinned by version from GitHub Packages (composite build locally, ADR 0005) · LocalStack for local AWS ·
-Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service checks tokens on its member, invitation and admin paths (`/v1` OPTIONAL otherwise) and order-service on every path; inventory-service not yet. Staff sign in on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009): auth-service (sign-in, refresh, sign-out) is built, the gateway not yet, so no browser reaches it.
+Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service checks tokens on its member, invitation and admin paths (`/v1` OPTIONAL otherwise) and order-service on every path; inventory-service not yet. Staff sign in on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009): auth-service is partly built (ADR 0009's status), the gateway not yet, so no browser reaches it.
 
 auth-service is the exception to the data and messaging parts: no database, JPA, Flyway, Kafka, SQS or S3, and no
 `core` profile (its own Redis counter and Keycloak client instead).

@@ -105,13 +105,16 @@ Staff sessions in front of Keycloak (ADR 0009, BR-USR-07..13). Every call needs 
 `oms-auth-internal` whose `azp` is `oms-gateway` (401 without one, 403 FORBIDDEN for another client); JSON only, bodies up
 to 4 KB, `Cache-Control: no-store`. Not routed by the gateway to the browser: the gateway's own `/auth/**` handlers call
 it and keep the tokens. Every 4xx and 503 is an `ErrorResponse`; 503 `AUTH_UNAVAILABLE` carries `Retry-After`. The
-caller's timeout must be longer than each budget: sign-in 5 s, refresh 4 s, sign-out 3 s.
+caller's timeout must be longer than each budget: sign-in 5 s, refresh 4 s, sign-out 3 s, sign-up 6 s, sign out
+everywhere 4 s. The `userId` in a path is the signed-in user's own, taken from the gateway session, never the browser.
 
 | Method | Path | Request | Answers |
 |--------|------|---------|---------|
 | POST | `/sign-ins` | `{username, password}` + header `X-Oms-Client-Ip` (set by the gateway from the trusted hops; the client's copy is dropped) | 200 `{userId, displayName, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}`; 400 VALIDATION (nothing echoed); 401 INVALID_CREDENTIALS — **one body and one timing floor for every refusal** (unknown, wrong password, disabled, locked, setup pending, not staff, platform admin, Keycloak failing after the password was sent); 429 RATE_LIMITED + `Retry-After` (per handle and address); 503 AUTH_UNAVAILABLE (only when the password was not sent) |
 | POST | `/refreshes` | `{refreshToken}` | 200 `{userId, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}`; 400; 401 SESSION_ENDED (drop the session); 503 |
 | POST | `/sign-outs` | `{refreshToken}` | 204, also when the session is already over; 400; 503 |
+| POST | `/users` (sign-up) | `{username, password}` + header `X-Oms-Client-Ip` | 201 `{userId}` (the user is created in `staff`; no session: the gateway signs in afterwards); 400 VALIDATION; 409 HANDLE_TAKEN (sign-up tells by rule that a handle is taken, BR-USR-08); 422 PASSWORD_POLICY (BR-USR-09); 503 AUTH_UNAVAILABLE (the user may then exist: a retry answers 409). No per-address limit here: the gateway owns BR-USR-10's 10 sign-ups per hour |
+| POST | `/users/{userId}/sessions/sign-out` (sign out everywhere) | `{}` | 204, every session of the user ended (also for an account outside `staff`: nothing is done); 400 (`userId` not a lower-case UUID); 503 AUTH_UNAVAILABLE |
 
 ## Planned synchronous calls (Cart + Order MVP, ADR 0007)
 
@@ -161,4 +164,4 @@ The table below says what depends on them.
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
 | oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Planned (step 7d): the gateway's `/auth/**` handlers and its token relay; it never retries a `POST /auth/**` |
-| auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only) | Built; two circuit breakers, each call bounded by a deadline (auth-service `CLAUDE.md`) |
+| auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up and sign out everywhere use their own), each call bounded by a deadline (auth-service `CLAUDE.md`) |

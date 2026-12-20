@@ -44,7 +44,8 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 
 **Owns:** no business data and no database. Keycloak (realm `oms`) owns the staff accounts and their credentials;
 auth-service is the only component that talks to it for them (the password grant, refresh and logout on client
-`oms-auth`; the admin API on `oms-auth-admin`, limited to the `staff` group). Membership of a merchant stays in
+`oms-auth`; the admin API on `oms-auth-admin`, limited to the `staff` group: the account read after a sign-in, creating
+a user into `staff` at sign-up, and signing a user out everywhere). Membership of a merchant stays in
 stores-service (ADR 0008). Redis holds only short-lived sign-in attempt counters, keyed by an HMAC of (handle, client
 address), never the handle itself. Endpoints: `integration.md` → *REST — auth-service*; the sign-in order and its
 invariants: auth-service `CLAUDE.md`.
