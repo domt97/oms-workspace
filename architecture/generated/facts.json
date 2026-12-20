@@ -4,9 +4,11 @@
       "AccessToken",
       "ClientIp",
       "Handle",
+      "NewPassword",
       "Password",
       "RefreshToken",
       "SecretText",
+      "StaffUserId",
       "TokenGrant"
     ],
     "branch": "develop",
@@ -43,6 +45,30 @@
         "hidden": true,
         "method": "POST",
         "path": "/internal/v1/auth/sign-outs",
+        "visibility": "internal"
+      },
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#signUp",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/users",
+        "visibility": "internal"
+      },
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#changePassword",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/users/{userId}/password",
+        "visibility": "internal"
+      },
+      {
+        "file": "auth-service/src/main/java/com/dotran/oms/auth/infrastructure/rest/AuthController.java",
+        "handler": "AuthController#signOutEverywhere",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/auth/users/{userId}/sessions/sign-out",
         "visibility": "internal"
       }
     ],
