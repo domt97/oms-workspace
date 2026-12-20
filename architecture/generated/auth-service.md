@@ -9,6 +9,9 @@
 | internal (hidden) | POST | `/internal/v1/auth/refreshes` | `AuthController#refresh` |
 | internal (hidden) | POST | `/internal/v1/auth/sign-ins` | `AuthController#signIn` |
 | internal (hidden) | POST | `/internal/v1/auth/sign-outs` | `AuthController#signOut` |
+| internal (hidden) | POST | `/internal/v1/auth/users` | `AuthController#signUp` |
+| internal (hidden) | POST | `/internal/v1/auth/users/{userId}/password` | `AuthController#changePassword` |
+| internal (hidden) | POST | `/internal/v1/auth/users/{userId}/sessions/sign-out` | `AuthController#signOutEverywhere` |
 
 ## Consumed (listeners)
 
@@ -29,9 +32,11 @@
 - `AccessToken`
 - `ClientIp`
 - `Handle`
+- `NewPassword`
 - `Password`
 - `RefreshToken`
 - `SecretText`
+- `StaffUserId`
 - `TokenGrant`
 
 ## Use cases (inbound ports)
