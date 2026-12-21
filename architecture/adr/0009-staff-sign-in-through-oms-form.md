@@ -62,7 +62,11 @@ code for OWNERs later; the client IP of failed account actions in an audit log f
 **Security controls for the password grant** (the ones this choice makes ours):
 - One answer and one timing floor for every credential failure, so a sign-in never tells whether an account exists
   (sign-up does tell when a handle is taken: accepted, and limited per address); the reason class goes to a WARN line,
-  never the handle.
+  never the handle. Every answer oms-gateway gives a sign-in after the password was sent is a 200 with a session or the same
+  401, padded to the same time, also when the gateway itself fails to store the session.
+- Capacity: auth-service runs at most 100 sign-ins at a time (a bulkhead taken before anything that depends on the
+  handle or password); beyond that it answers 503 at once, so a flood of guesses within the per-address limits cannot
+  take the threads that refresh and sign-out need. The gateway's per-address limits fail closed when Redis is down.
 - The password never in a log line, `toString`, exception message or metric: oms-core's request logging is off in
   auth-service, every DTO holding a secret redacts `toString`, Spring's codec and handler loggers are pinned at INFO in
   both services, no Bean Validation on password fields (the rejected value would be logged).
@@ -77,7 +81,7 @@ Replaces steps 7 and 8 of ADR 0008; steps 1–6 are built, steps 9–11 are unch
 - 7c. auth-service: sign-in, refresh, sign-out; then sign-up, change password, sign-out everywhere.
 - 7d. oms-gateway: routes, header hygiene, path guard, errors; then the session, CSRF, token store and relay, the auth
   endpoints. With it, in development's realm: refresh-token rotation and the common-password list, and the matching
-  auth-service tests, before the gateway ships.
+  auth-service tests and sign-in bulkhead, before the gateway ships.
 - 8. oms-web: the sign-in, sign-up and change-password pages, the CSRF header, 401 handling, the membership picker, the
   staff orders page.
 
