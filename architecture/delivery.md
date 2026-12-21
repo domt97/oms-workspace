@@ -19,7 +19,7 @@ releasing oms-core.
 
 ## Build & run
 
-- Java 17, Spring Boot 3.2.3, Gradle. Locally each service uses `../oms-core` as a composite build when it exists (`repos/`
+- Java 17, Spring Boot 3.2.3 (oms-gateway: a supported line, ADR 0009), Gradle. Locally each service uses `../oms-core` as a composite build when it exists (`repos/`
   keeps the repos as siblings; the build log says so) and then ignores `coreVersion`. CI and releases have no sibling: they
   download the pinned `coreVersion` from GitHub Packages (ADR 0005). Building a service without `../oms-core` needs
   `gpr.user`/`gpr.key` (classic token, `read:packages`) in `~/.gradle/gradle.properties`.

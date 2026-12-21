@@ -24,11 +24,17 @@ Alternatives considered:
 **Components.**
 - **oms-web** shows its own sign-in, sign-up and change-password pages under `/seller/…`. The browser talks only to
   **oms-gateway**, on the same origin, under `/auth/**` and `/v1/**`.
-- **oms-gateway** (Spring Cloud Gateway, no database, no oms-core) stays the only edge and the only owner of the session:
+- **oms-gateway** (Spring Cloud Gateway on a supported Spring Boot and Spring Cloud line from its first commit, no database, no oms-core) stays the only edge and the only owner of the session:
   a Redis session behind an httpOnly, SameSite=Lax cookie (`OMS_SESSION`, `Secure` outside local), CSRF by cookie to
   header (also on the login and sign-up POSTs) plus an Origin allow-list. It keeps the access and refresh tokens in Redis
   (AES-GCM, separate from the session) and relays the access token on `/v1/**`, except on the anonymous storefront
-  reads. Tokens never reach the browser. API routes answer a missing or ended session with 401, never a redirect; the
+  reads. Tokens never reach the browser. Keycloak rotates refresh tokens (`revokeRefreshToken`, no reuse): each refresh
+  answers a new refresh token and the old one stops working. A copied refresh token and the real session then cannot
+  both keep refreshing: whichever refreshes second is refused, so the copy breaks the real session (the user signs in
+  again) or the copy stops working. On a refused refresh the gateway ends the Keycloak session with that token, which
+  also ends a copy's chain, if Keycloak's logout accepts a rotated-out refresh token (verified in 7d; otherwise a copy that
+  refreshed first lives until the session's idle or maximum lifetime). The gateway runs at most one refresh per session
+  at a time, across its instances, and a refresh lost between Keycloak and the gateway signs the user out. API routes answer a missing or ended session with 401, never a redirect; the
   gateway never routes `/internal/**`, `/actuator/**` or `/v1/*/admin/**` (ADR 0008 named `/v1/store/admin/**`; this widens it to every service). It is an edge
   component: no domain model and no business data, so it is exempt from system rule 3's domain and application layers;
   it enforces edge policies only (session, CSRF, the per-address limits of BR-USR-10, the BR-USR-12 audit), and any
@@ -49,7 +55,7 @@ is unchanged (public, PKCE, used directly inside the network, so every admin act
 Resource servers need no change: same issuer, audience `oms-api`, `sub` = `UserId`.
 
 **Accounts and passwords** (business rules BR-USR-08..13): open self sign-up with a free handle, no email collected;
-password policy in Keycloak; sign-in limits per IP and per (handle, IP) with a temporary Keycloak lockout as the
+password policy in Keycloak, with a list of common passwords; sign-in limits per IP and per (handle, IP) with a temporary Keycloak lockout as the
 backstop; a password change signs out every other session; forgot password later (an admin reset meanwhile); a one-time
 code for OWNERs later; the client IP of failed account actions in an audit log for 30 days.
 
@@ -70,7 +76,8 @@ Replaces steps 7 and 8 of ADR 0008; steps 1–6 are built, steps 9–11 are unch
 - 7b. development: the realm (clients, brute force, password policy, user profile, session idle) and its smoke checks.
 - 7c. auth-service: sign-in, refresh, sign-out; then sign-up, change password, sign-out everywhere.
 - 7d. oms-gateway: routes, header hygiene, path guard, errors; then the session, CSRF, token store and relay, the auth
-  endpoints.
+  endpoints. With it, in development's realm: refresh-token rotation and the common-password list, and the matching
+  auth-service tests, before the gateway ships.
 - 8. oms-web: the sign-in, sign-up and change-password pages, the CSRF header, 401 handling, the membership picker, the
   staff orders page.
 
