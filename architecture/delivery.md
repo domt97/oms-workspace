@@ -6,7 +6,7 @@ releasing oms-core.
 
 ## Branch model
 
-- Service repos (`stores-service`, `inventory-service`, `order-service`, `auth-service`) and `oms-web`: `master` is the release branch; **`develop`** is the
+- Service repos (`stores-service`, `inventory-service`, `order-service`, `auth-service`), `oms-gateway` and `oms-web`: `master` is the release branch; **`develop`** is the
   integration branch and the GitHub default branch (new PRs and clones target `develop`).
   Branch features/fixes **from `develop`** and open PRs **into `develop`**; `master` only receives `develop` via release PRs.
 - `oms-workspace`: `master` is protected. Every change (docs, agents, skills, scripts, workflows)
@@ -19,7 +19,7 @@ releasing oms-core.
 
 ## Build & run
 
-- Java 17, Spring Boot 3.2.3 (oms-gateway: a supported line, ADR 0009), Gradle. Locally each service uses `../oms-core` as a composite build when it exists (`repos/`
+- Java 17, Spring Boot 3.2.3, Gradle (oms-gateway: Java 21 on a supported line, ADR 0009 *Gateway technology*, and no oms-core, so the rest of this bullet does not apply to it). Locally each service uses `../oms-core` as a composite build when it exists (`repos/`
   keeps the repos as siblings; the build log says so) and then ignores `coreVersion`. CI and releases have no sibling: they
   download the pinned `coreVersion` from GitHub Packages (ADR 0005). Building a service without `../oms-core` needs
   `gpr.user`/`gpr.key` (classic token, `read:packages`) in `~/.gradle/gradle.properties`.
@@ -37,6 +37,8 @@ releasing oms-core.
 - **stores-service, inventory-service, order-service, auth-service:** `./gradlew test` on every PR and push to `develop`/`master`, against the **pinned
   `coreVersion`** from GitHub Packages (no oms-core checkout; `GITHUB_TOKEN` with `packages: read`). Job **`core-pin`** fails
   while `coreVersion` is a pre-release (`-rc.N`). Test reports are uploaded as an artifact on failure.
+- **oms-gateway:** `./gradlew test` and an `integrationTest` job on Java 21; no oms-core, so no GitHub Packages and no
+  `core-pin`.
 - **oms-core:** its own tests plus a dry run of the publication files (POM, Gradle module metadata); on PRs, `release-version`
   says what merging will release. **CD:** `publish.yml` on every push to `master` publishes `gradle.properties` `version`
   if it is new (tests first) and tags `vX.Y.Z`; `release.yml` publishes rc tags. Versions are immutable.

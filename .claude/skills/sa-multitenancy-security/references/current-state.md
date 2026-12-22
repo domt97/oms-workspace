@@ -28,7 +28,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - **order-service:** `/v1` and `/internal` ENFORCE; every store-order call checks the caller's `store_access` row (the OWNER, or a MANAGER/STAFF holding the store; else 404); actuator only on the management port.
 - **inventory-service:** no Spring Security yet: no token, the path `merchantId` is trusted.
 - **auth-service:** `/internal` ENFORCE with audience `oms-auth-internal`, plus `GatewayClientRule` (`azp` must be `oms-gateway`, else 403; open question 79); `/v1/**` and every path outside `/internal/**` denied; actuator only on the management port. It trusts `X-Oms-Client-Ip` only because nothing but the gateway's token passes; `server.forward-headers-strategy: none`.
-- No gateway yet (`oms-gateway` is an empty repo, ADR 0009 step 7d). Internal endpoints (`/internal/v1/...`) are hidden from OpenAPI; only order-service's and auth-service's are protected.
+- No gateway in service yet (`oms-gateway` is a skeleton that denies every request but its health check, ADR 0009 step 7d). Internal endpoints (`/internal/v1/...`) are hidden from OpenAPI; only order-service's and auth-service's are protected.
 
 **Secrets and logs**
 - **auth-service** handles passwords and tokens (ADR 0009): oms-core's request logging off, every type holding a secret redacts `toString` (`RedactionTest`), no Bean Validation, framework loggers pinned at INFO (`ApplicationConfigTest`), and log-capture tests at DEBUG and TRACE that fail on any secret (release blockers). The client address appears only in the audit logger `oms.auth.audit`; the handle never. Its secrets (`OMS_AUTH_*`) have no default outside `localdev`.
