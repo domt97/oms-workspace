@@ -24,7 +24,7 @@ Alternatives considered:
 **Components.**
 - **oms-web** shows its own sign-in, sign-up and change-password pages under `/seller/…`. The browser talks only to
   **oms-gateway**, on the same origin, under `/auth/**` and `/v1/**`.
-- **oms-gateway** (Spring Cloud Gateway on a supported Spring Boot and Spring Cloud line from its first commit, no database, no oms-core) stays the only edge and the only owner of the session:
+- **oms-gateway** (Spring Cloud Gateway on WebFlux, on a supported Spring Boot and Spring Cloud line from its first commit, no database, no oms-core; see *Gateway technology*) stays the only edge and the only owner of the session:
   a Redis session behind an httpOnly, SameSite=Lax cookie (`OMS_SESSION`, `Secure` outside local), CSRF by cookie to
   header (also on the login and sign-up POSTs) plus an Origin allow-list. It keeps the access and refresh tokens in Redis
   (AES-GCM, separate from the session) and relays the access token on `/v1/**`, except on the anonymous storefront
@@ -47,6 +47,28 @@ Alternatives considered:
   client-credentials token with audience `oms-auth-internal` and `azp` = `oms-gateway`, the latter checked by an
   authorization rule of its own: 403 for any other client). The `userId` of every account
   action comes from the gateway session, never from the browser.
+
+**Gateway technology** (decided 2026-12-22). oms-gateway is reactive: Spring Cloud Gateway on WebFlux (Netty), starting
+on Spring Boot 4.2 and Spring Cloud 2026.0 with Java 21, and moving to each newer supported line. Only the gateway uses
+this line: it shares no build with oms-core or the services, which stay on their own line until their upgrade (open
+question 75). Compared:
+- **Spring Cloud Gateway on Spring MVC with virtual threads.** Simpler blocking code, the style of the other
+  services, and a slow service holds no platform thread either. Not chosen: the proxied routes need their own timeouts
+  (20 s, 70 s for the import); the WebFlux variant documents a per-route `response-timeout`, and we did not rely on
+  the MVC variant having it (a 2024 report said it was not built there). The `/auth/**` handlers call
+  auth-service through their own client either way.
+- **Plain WebFlux with our own proxy.** One framework fewer to patch, but the proxy (hop-by-hop headers, `Host`,
+  `Content-Length` with `Transfer-Encoding`, streaming, cancel on disconnect, 503/504 mapping) would be our own security
+  code at the internet edge.
+- **Plain Spring MVC on Tomcat's platform threads.** Under load (a hung service's request rate × its timeout reaching
+  the pool, e.g. 10 per second × 20 s = Tomcat's default 200 threads) one hung service holds every worker thread and
+  stops all routes, unless each route gets its own bulkhead.
+
+Costs accepted with the reactive model, each with its check: no blocking call on a Netty thread (BlockHound in the
+tests; log appenders asynchronous); `requestId` and `userId` carried through Reactor's context into every log line (Micrometer context
+propagation, pinned by a test). Spring Cloud Gateway's own risks are closed by configuration: its actuator `gateway`
+endpoint is off and the management port is never exposed; routes are fixed in configuration, none defined at run time;
+its `Forwarded` and `X-Forwarded-*` headers are off (no service reads them).
 
 **Keycloak clients.** `oms-auth`: confidential, direct grant only, audience `oms-api`, scope `basic` (tokens carry no
 name or email). `oms-auth-admin`: service account only, with fine-grained admin permissions on the members of the `staff` group
