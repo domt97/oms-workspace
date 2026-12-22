@@ -29,11 +29,12 @@ Alternatives considered:
   header (also on the login and sign-up POSTs) plus an Origin allow-list. It keeps the access and refresh tokens in Redis
   (AES-GCM, separate from the session) and relays the access token on `/v1/**`, except on the anonymous storefront
   reads. Tokens never reach the browser. Keycloak rotates refresh tokens (`revokeRefreshToken`, no reuse): each refresh
-  answers a new refresh token and the old one stops working. A copied refresh token and the real session then cannot
-  both keep refreshing: whichever refreshes second is refused, so the copy breaks the real session (the user signs in
-  again) or the copy stops working. On a refused refresh the gateway ends the Keycloak session with that token, which
-  also ends a copy's chain, if Keycloak's logout accepts a rotated-out refresh token (verified in 7d; otherwise a copy that
-  refreshed first lives until the session's idle or maximum lifetime). The gateway runs at most one refresh per session
+  answers a new refresh token and the old one stops working. Reusing a rotated-out refresh token is refused and kills that sign-in's whole refresh
+  chain, so a copied refresh token and the real session cannot both keep going: once either uses a token the other has
+  already rotated, neither can refresh again (the user signs in again; access tokens already issued last until they
+  expire). On a refused refresh the gateway ends that Keycloak session through auth-service's sign-out with the refused
+  token, whether reused or the newest: Keycloak answers 204 and ends the user session, which the dead chain alone leaves
+  open for up to its idle timeout. The gateway runs at most one refresh per session
   at a time, across its instances, and a refresh lost between Keycloak and the gateway signs the user out. API routes answer a missing or ended session with 401, never a redirect; the
   gateway never routes `/internal/**`, `/actuator/**` or `/v1/*/admin/**` (ADR 0008 named `/v1/store/admin/**`; this widens it to every service). It is an edge
   component: no domain model and no business data, so it is exempt from system rule 3's domain and application layers;
