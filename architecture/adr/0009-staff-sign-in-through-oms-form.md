@@ -87,9 +87,12 @@ code for OWNERs later; the client IP of failed account actions in an audit log f
   (sign-up does tell when a handle is taken: accepted, and limited per address); the reason class goes to a WARN line,
   never the handle. Every answer oms-gateway gives a sign-in after the password was sent is a 200 with a session or the same
   401, padded to the same time, also when the gateway itself fails to store the session.
-- Capacity: auth-service runs at most 100 sign-ins at a time (a bulkhead taken before anything that depends on the
+- Capacity: each auth-service instance runs at most 100 sign-ins at a time (a bulkhead taken before anything that depends on the
   handle or password); beyond that it answers 503 at once, so a flood of guesses within the per-address limits cannot
-  take the threads that refresh and sign-out need. The gateway's per-address limits fail closed when Redis is down.
+  take the threads that refresh and sign-out need. Sign-up and change password have no such cap (accepted
+  2026-12-22): sign-up is limited per address at the gateway and change password needs a signed-in user; each gets
+  its own cap if `tomcat.threads.busy` nears the maximum. The gateway's per-address limits fail closed when Redis is
+  down.
 - The password never in a log line, `toString`, exception message or metric: oms-core's request logging is off in
   auth-service, every DTO holding a secret redacts `toString`, Spring's codec and handler loggers are pinned at INFO in
   both services, no Bean Validation on password fields (the rejected value would be logged).
