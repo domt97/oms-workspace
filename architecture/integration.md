@@ -46,7 +46,7 @@ Stock commands and replies (ADR 0006, [flow](flows/order-stock-reservation.md)).
 
 ## REST — stores-service (`:8048`)
 
-Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` is open until step 14.
+Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` is open until step 14. Actuator is on the management port only (9048), never routed.
 
 Who may use the seller endpoints (BR-USR-06; the caller is the token's user, checked against its membership on every call):
 

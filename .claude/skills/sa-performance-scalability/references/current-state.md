@@ -37,4 +37,4 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Unbounded `pageSize` on product search; unpaged stock-movement listing.
 - Excel import is synchronous (bounded, but long at the limits): move to async (202 + job) if 503s or slow imports show up.
 - Expiry throughput and lack of instance cooperation (open question 22).
-- No Micrometer/Actuator in either service, so no metrics exist yet (see `sa-resilience-observability`).
+- inventory-service has no Micrometer/Actuator, so no metrics; stores-service has Spring Boot's standard ones and its refusal counters, on the management port (see `sa-resilience-observability`).

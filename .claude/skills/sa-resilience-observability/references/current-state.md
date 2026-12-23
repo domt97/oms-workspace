@@ -18,8 +18,9 @@ open-question number is not yet in `architecture/open-questions.md`.
   - products and outbox rows are written in **one transaction** (`TransactionTemplate` in `StoreProductImportHandler.process`; the S3 read and validation run before it), so FAILED means nothing was written. The catch stays outside the transaction: a catch-all inside it would commit products without their events.
 
 **Observability**
-- **auth-service** is the exception: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), four circuit breakers (sign-in reads only its two; sign-up has its own, sign out everywhere and the password reset share one), Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
-- **No Spring Boot Actuator, no Micrometer, no tracing** in stores-service and inventory-service (`build.gradle`). So there are no health/readiness endpoints, no metrics and no trace ids.
+- **auth-service**: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), four circuit breakers (sign-in reads only its two; sign-up has its own, sign out everywhere and the password reset share one), Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
+- **stores-service**: Actuator (health, metrics) on the management port 9048; counters for refused calls and busy members (`store.security.denied`, `store.access.denied`, `store.member.busy`) and the signing-key gauge; no business or latency alerts, no liveness or readiness groups.
+- **No Spring Boot Actuator and no Micrometer** in inventory-service (`build.gradle`): no health endpoint and no metrics. No service has tracing.
 - Logging:
   - plain-text Logback defaults;
   - `oms-core` `RequestResponseLoggingFilter` logs each request and response line (method, URI, status, duration, headers redacted);
