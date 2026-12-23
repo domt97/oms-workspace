@@ -576,12 +576,117 @@
     "outbound_clients": [],
     "published_events": [],
     "published_without_contract": [],
-    "rest": [],
+    "rest": [
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AuthController.java",
+        "handler": "AuthController#csrf",
+        "hidden": false,
+        "method": "GET",
+        "path": "/auth/csrf",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AuthController.java",
+        "handler": "AuthController#login",
+        "hidden": false,
+        "method": "POST",
+        "path": "/auth/login",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AuthController.java",
+        "handler": "AuthController#logout",
+        "hidden": false,
+        "method": "POST",
+        "path": "/auth/logout",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AuthController.java",
+        "handler": "AuthController#me",
+        "hidden": false,
+        "method": "GET",
+        "path": "/auth/me",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AccountController.java",
+        "handler": "AccountController#changePassword",
+        "hidden": false,
+        "method": "POST",
+        "path": "/auth/password",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AccountController.java",
+        "handler": "AccountController#signOutEverywhere",
+        "hidden": false,
+        "method": "POST",
+        "path": "/auth/sign-out-everywhere",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-gateway/src/main/java/com/dotran/oms/gateway/auth/AccountController.java",
+        "handler": "AccountController#signUp",
+        "hidden": false,
+        "method": "POST",
+        "path": "/auth/sign-up",
+        "visibility": "public"
+      }
+    ],
     "use_cases": []
   },
   "oms-web": {
     "branch": "develop",
     "calls": [
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AuthController#login",
+        "method": "POST",
+        "path": "/auth/login",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AuthController#logout",
+        "method": "POST",
+        "path": "/auth/logout",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AuthController#me",
+        "method": "GET",
+        "path": "/auth/me",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AccountController#changePassword",
+        "method": "POST",
+        "path": "/auth/password",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AccountController#signOutEverywhere",
+        "method": "POST",
+        "path": "/auth/sign-out-everywhere",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/auth/authService.ts",
+        "handler": "AccountController#signUp",
+        "method": "POST",
+        "path": "/auth/sign-up",
+        "service": "oms-gateway",
+        "visibility": "public"
+      },
       {
         "file": "oms-web/src/adapters/http/inventory/inventoryService.ts",
         "handler": "InventoryController#getAllProductInventory",
@@ -608,6 +713,14 @@
       },
       {
         "file": "oms-web/src/adapters/http/stores/storesService.ts",
+        "handler": "MemberController#myMemberships",
+        "method": "GET",
+        "path": "/v1/store/me/memberships",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/storesService.ts",
         "handler": "MerchantController#registerMerchant",
         "method": "POST",
         "path": "/v1/store/merchants",
@@ -619,6 +732,14 @@
         "handler": "MerchantController#getMerchant",
         "method": "GET",
         "path": "/v1/store/merchants/{merchantId}",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/storesService.ts",
+        "handler": "MemberController#memberStores",
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/stores",
         "service": "stores-service",
         "visibility": "public"
       },
@@ -786,11 +907,13 @@
     "calls_without_endpoint": [],
     "kind": "web",
     "ports": [
+      "AuthPort",
       "CartPort",
       "CatalogPort",
       "CategoryPort",
       "CollectionPort",
       "InventoryPort",
+      "MembershipPort",
       "MerchantPort",
       "OrderPort",
       "ProductImportPort",
