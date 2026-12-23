@@ -153,8 +153,13 @@ Proxies `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**` unchanged (paths, 
 (ADR 0009); routes: `generated/oms-gateway.md`. oms-web does not call it yet (step 8).
 
 - **Open without a session:** `GET /v1/store/merchants/*/stores/*`, `GET …/products/search`, `GET …/products/*`,
-  `GET /v1/inventory/inventories/products/*`; no token is relayed. Every other `/v1` request → 401 `UNAUTHENTICATED`
-  (always, until the session is built).
+  `GET /v1/inventory/inventories/products/*`; no token is relayed, also when the browser has a session.
+- **Everything else under `/v1` needs the staff session** (cookie `OMS_SESSION`); its access token is sent on as
+  `Authorization: Bearer`. No session, or one that ended → 401 `UNAUTHENTICATED`; the cookie stays (only a sign-out clears
+  it). Redis or auth-service unavailable → 503 `AUTH_UNAVAILABLE` + `Retry-After`: "try again", never "signed out".
+- **Every request other than GET, HEAD and OPTIONS** carries the header `X-XSRF-TOKEN` = the cookie `XSRF-TOKEN` and an
+  allowed `Origin`, else 403 `CSRF_INVALID`. The cookie is readable by the page's script and changes at sign-in and
+  sign-out: read it again before each write.
 - **Never routed** (404 `NOT_FOUND`): `/v1/*/admin/**`, `/internal/**`, `/actuator/**`, any other path, a trailing slash.
   Ambiguous paths (`//`, `.`, `..`, `;`, encoded `/ \ % ;` or control characters, invalid UTF-8) → 400 `BAD_REQUEST`; what is no URI
   at all (a raw `\`, a broken `%` escape) → 400 without a body.
@@ -165,6 +170,17 @@ Proxies `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**` unchanged (paths, 
   (body above 1 MB), 503 `SERVICE_UNAVAILABLE` + `Retry-After: 5` (service down or no free connection), 504
   `GATEWAY_TIMEOUT` (no answer in 20 s, import 70 s), 500 `INTERNAL_ERROR`. After a 503 or 504 on a write the outcome
   is unknown: the service may have done it. A service's own answers pass through as they are.
+
+The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Control: no-store`; any other `/auth/**` → 404):
+
+| Method | Path | Request | Answers |
+|--------|------|---------|---------|
+| GET | `/auth/csrf` | – | 204; sets `XSRF-TOKEN` when the browser has none |
+| POST | `/auth/login` | `{username, password}` | 200 `{userId, displayName}` + a new session and CSRF cookie; 400 VALIDATION; **401 INVALID_CREDENTIALS: one body and one time (1.15 s) for every refusal**, also when the outcome was lost or the session could not be stored; 403 CSRF_INVALID; 413; 415; 429 RATE_LIMITED + `Retry-After` (BR-USR-10: per address, or per handle and address); 503 AUTH_UNAVAILABLE + `Retry-After` (the password was not checked) |
+| GET | `/auth/me` | – | 200 `{userId, displayName}`; 401 UNAUTHENTICATED; 503 AUTH_UNAVAILABLE |
+| POST | `/auth/logout` | none needed | 204 always, with or without a session, also while Redis is down (the cookie goes; the session then ends by its idle timeout); 403 CSRF_INVALID |
+
+Not built: `/auth/sign-up`, change password, sign out everywhere (plan, gateway PR 2b).
 
 ## Front-end consumers
 
@@ -183,6 +199,7 @@ The table below says what depends on them.
 |------|----|------|--------|
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
-| oms-gateway | stores-, inventory-, order-service | proxied `/v1/**` (above) | Built; only the anonymous reads pass until the session is built |
-| oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Planned (step 7d): the gateway's `/auth/**` handlers and its token relay; it never retries a `POST /auth/**` |
+| oms-gateway | stores-, inventory-, order-service | proxied `/v1/**` (above) | Built; with the staff session's token, the anonymous reads without |
+| oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Built: `sign-ins`, `refreshes`, `sign-outs`; planned (gateway PR 2b): sign-up, change password, sign out everywhere. Each call is sent at most once, bounded by auth-service's budget + 2 s, behind a circuit breaker |
+| oms-gateway | Keycloak | the client-credentials token of `oms-gateway` for auth-service | Built; fetched by a scheduler, never by a request |
 | auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |
