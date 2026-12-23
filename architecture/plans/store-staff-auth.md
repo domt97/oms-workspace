@@ -704,17 +704,17 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **a go-live gate:** PR C must ship before D1 (PlaceCheckout on) and before any shared deployment.
 
 **oms-web**
-- **PR 1** (`feature/staff-sign-in` → `develop`; ADR 0009)
-  - Pages `/seller/sign-in`, `/seller/sign-up`, `/seller/change-password` and the invitation page; one generic message for every credential failure; the sign-up and change-password pages say that common passwords are refused (422 `PASSWORD_POLICY` has one generic message); `AuthPort` (login, signUp, logout, me, changePassword, signOutEverywhere).
-  - Vite proxies `/v1/` and `/auth/` to the gateway; Keycloak, Redis, auth-service and the gateway become required for dev.
-  - Add `/auth/` to `RESERVED_PREFIXES` (`src/shared/lib/paths.ts:4`).
-  - `client.ts`: send `X-XSRF-TOKEN` on every non-GET call (read from the cookie, never on the S3 upload); read `code` from `ErrorResponse`; on 401, go to sign-in, once (one retry when it arrives during an in-flight `/auth/password`); `Retry-After` on 429 and 503. A 503 `AUTH_UNAVAILABLE` is "try again later", never a sign-in. Nothing auth-related in `localStorage`, `sessionStorage` or `console`.
-  - `AuthPort` via `/auth/me`; a membership picker, with demo mode keeping the remembered stores (`shopDirectory.ts:40`); registration behind sign-in.
-  - `StoreOrderPort` and a Seller Centre orders page.
-  - Member and invitation pages; a 409 reloads the page.
-  - `ownerId` typed `string | null` (`src/adapters/http/stores/dto.ts:48`, `src/domain/store.ts:43`).
-  - The storefront's customer mock session is unchanged (open question 58).
-  - Docs: `docs/architecture.md` §4.3, §5, §7, §9 and the decisions log.
+- **PR 1**, three parts, each a branch from `develop`; stores-service PR B waits for all three.
+  - **1a** (`feature/staff-sign-in`): **built.** How it works: oms-web `docs/architecture.md` §6.1.
+  - **1b** (`feature/store-orders`): `StoreOrderPort` (list, get, accept, reject) and the page `/seller/m/:merchantId/s/:storeId/orders`.
+    - Tabs Waiting, Accepted, Rejected; countdown to `acceptDueAt` from `serverTime`, not the browser's clock.
+    - Waiting reloads every 15 s, also in a hidden tab, with the number waiting in the tab title: the window is 5 minutes (BR-ORD-08). Accepted: an open orders page stays signed in for up to the realm's 10 h (`ssoSessionMaxLifespan`) instead of 30 idle minutes (decided 2026-12-23). Polling stops while nobody is signed in.
+    - Reject with one of the four codes (BR-ORD-17); after `OUT_OF_STOCK` a link to the stock page (Q-H). A 409 reloads the order; accept and reject are repeatable after a timeout; a 404 list says access may still be being set up. Empty state, no stand-in (Q-F).
+    - Hand check: placing is off (D1), so confirmed orders and the member's `store_access` row are inserted with SQL into a throwaway database; accept one, reject one, let one time out, through the gateway.
+  - **1c** (`feature/members-invitations`): the accept-invitation page, invitations, members, and `can(role, action)` hiding what a role may not do (BR-USR-06).
+    - The code is typed or pasted, never in a URL, storage or console; shown once on create. A create without an answer: reload the list and offer to revoke.
+    - Accept: 400, 404, 409 `INVITATION_USED` (reload the memberships first: a lost answer), `INVITATION_INVALID`, `ALREADY_MEMBER`, 503 `MEMBER_BUSY`.
+    - Edit replaces all `storeIds` (≤ 100) while stores load 50 a page: ids not loaded are kept; 409 `MEMBER_CHANGED` reloads. Members are shown by user id: the API has no names.
 - **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths.
 
 ### 11. Test strategy
@@ -782,10 +782,10 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **Gateway and auth-service (ADR 0009):** BlockHound installed in the gateway's tests (a blocking call on a Netty thread fails them; Gradle test `jvmArgs` `-XX:+AllowRedefinitionToAddDeleteMethods`; any `allowBlockingCallsInside` entry is named and justified in the gateway's `CLAUDE.md`); a downstream service receives no `Forwarded` or `X-Forwarded-*` header; `XSRF-TOKEN` is `Secure` outside local; a chunked body over a route's limit → 413 and the downstream stub gets no complete request; two clients behind the trusted proxy with different `X-Forwarded-For` get separate BR-USR-10 counters; every gateway log line of a request carries its `requestId` (and `userId` once known) across Reactor threads; the `gateway` actuator endpoint answers 404; token relay; no token on the anonymous routes; CSRF on every POST including sign-in; `/internal` denied; client headers stripped; `/v1/**` with a failed session → 401 `ErrorResponse`, never a 302; a new session id at sign-in and after a password change, one `OMS_SESSION` cookie; Redis timeouts: a stalled-Redis stub → 503 within 0.5 s, and a proxy delaying each command by 150 ms → the 401 for a correct and for a wrong password both at the floor ± 50 ms (R24); limits: a CSRF-refused request is not counted, a 409 HANDLE_TAKEN is, the clock-window boundary, Redis down → 503 with auth-service never called, an invalid address → 503; no service token held → 503 (R12); a refreshed `userId` that differs (R14); a failed decrypt (R21); the outbound timeouts (R25); 401 UNAUTHENTICATED and 403 FORBIDDEN from auth-service → 503 with the session kept; one test per race (two refreshes, logout vs refresh, password change vs an in-flight request, double submit; with rotation: the lease expiring mid-flight, waiters holding an expired token, a crash after rotation, sign-out with a rotated-out token, a refused refresh whose compare fails because another instance stored a newer token); every change-password outcome; the limits and a spoofed `X-Forwarded-For`; no secret in any Redis key; log-capture tests with everything at DEBUG: no password, token, secret, `Authorization` value, or IP outside the audit logger; credential failures give one body and one timing floor; Testcontainers Keycloak 26.8.2 for the Keycloak behaviour relied on.
 
-**oms-web:** CSRF header; one 401 retry; nothing written to localStorage; picker, order and member mappers; `ownerId: null`; the architecture check.
+**oms-web:** 1a: its `docs/architecture.md` §8. 1b: countdown with a wrong browser clock, each 409 code, `ORDER_BUSY`, 404, `ACCEPT_TIMEOUT` shown but never offered, repeat after a timeout, no polling while signed out. 1c: every accept outcome, kept store ids, the role table with refusals, the code never in a URL, storage or console.
 
 **Not automated** (smoke list):
-- before step 8: the gateway in front of the real stores-, inventory- and order-service with a staff session (its tests use stubs);
+- the gateway in front of the real stores-, inventory- and order-service with a staff session (its tests use stubs): **done** before step 8 for stores- and inventory-service (reads and writes), order-service (the list; accept of an unknown order → 404), a non-member (404), a token refresh, a password change and sign out everywhere; open: accept and reject of an existing order (with the oms-web orders page). Repeat when the relay or a service's token check changes;
 - Keycloak discovery, and key rotation done with the rule in §6 (no 401);
 - the sign-in, sign-up, change-password and sign-out round trips through Vite on OMS's own pages (ADR 0009): one `OMS_SESSION` cookie with the gateway's own name (cookies ignore ports on `localhost`), a new session id after sign-in, `Secure` outside local, the XSRF header on every POST;
 - getting an `oms-admin` token;
@@ -802,8 +802,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 5. stores-service PR A: the producer, in three slices (§10): A1 (OWNER, admin, the event), A2 (invitations), A3 (member edit). The new paths need a token, and the policy and admin role are enforced; the existing endpoints are `optional` and internal is `open`.
 6. order-service PR B, enforce / enforce. **This closes open question 72.**
 7. Staff sign-in (ADR 0009): 7a the workspace docs; 7b development (the realm); 7c auth-service; 7d: the 7d workspace docs; development `feat/gateway-realm` (then a `keycloak_data` reset and the smoke checks); the auth-service test PR (K4 green before gateway PR 2a) and its bulkhead PR; the oms-gateway skeleton (the user pushes it), PR 1, PR 2a, PR 2b. oms-web PR 1 (step 8) may start coding once the 7d docs fix the contract and merges after gateway PR 2b and the Vite smoke; it uses `redirect: 'manual'`, reads `code` and `Retry-After`, sends the CSRF header from `client.ts` only (never on the S3 upload) and tells a 503 on import by its code.
-8. oms-web PR 1 (the OMS sign-in, sign-up and change-password pages).
-9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1.
+8. oms-web PR 1: 1a sign-in, sign-up, change password, the member's merchants and stores (**done**); 1b orders; 1c invitations and members.
+9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c).
 10. inventory-service PR A.
 11. inventory-service PR B.
 12. oms-web PR 2.
@@ -827,7 +827,7 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 
 **Open questions this depends on**
 - **34:** rewritten in step 1. Anonymous storefront reads remain until BR-USR-05 (U8), and the inventory read still returns exact counts and `merchantId` (a BR-CAT-04 gap).
-- **58:** extended in step 1. The customer side, mapping `sub` to `CustomerId`. Not designed here. This work guarantees that `UserId` is the IdP subject.
+- **58:** extended in step 1. The customer side: one login for both is decided (BR-USR-14); mapping `sub` to `CustomerId` is not designed here. This work guarantees that `UserId` is the IdP subject.
 - **31:** drop `ownerId`.
 - **33:** rewritten in step 1; the per-user registration limit stays open there.
 - **57:** rewrite "auth does not exist yet"; upload URLs now need a MANAGER or OWNER.
@@ -890,7 +890,7 @@ open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
 | stores-service | `feature/store-members`, then `feature/store-members-enforce` | `develop` |
 | order-service | `feature/store-access-projection`, `feature/store-staff-auth`, then a PR C branch | `develop` |
 | inventory-service | PR A, B and C branches (`feature/…`) | `develop` |
-| oms-web | `feature/staff-sign-in`, then `feature/inventory-scoped-paths` | `develop` |
+| oms-web | `feature/staff-sign-in`, `feature/store-orders`, `feature/members-invitations`, then `feature/inventory-scoped-paths` | `develop` |
 | oms-core | `feat/security-support` | `master` (the user merges) |
 | development | `feat/identity`, then `feat/auth-clients` (ADR 0009), then `feat/gateway-realm` (7d) | `master` |
 | oms-workspace | `docs/…` per step | `master` |
