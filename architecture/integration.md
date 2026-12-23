@@ -147,6 +147,25 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
   store's business hours, read through the graph with no index on `store_business_hours.store_id` (open question 66). A
   store with an unreadable schedule logs one WARN per call.
 
+## REST — oms-gateway (`:8078`, the only edge)
+
+Proxies `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**` unchanged (paths, query, bodies) to their services
+(ADR 0009); routes: `generated/oms-gateway.md`. oms-web does not call it yet (step 8).
+
+- **Open without a session:** `GET /v1/store/merchants/*/stores/*`, `GET …/products/search`, `GET …/products/*`,
+  `GET /v1/inventory/inventories/products/*`; no token is relayed. Every other `/v1` request → 401 `UNAUTHENTICATED`
+  (always, until the session is built).
+- **Never routed** (404 `NOT_FOUND`): `/v1/*/admin/**`, `/internal/**`, `/actuator/**`, any other path, a trailing slash.
+  Ambiguous paths (`//`, `.`, `..`, `;`, encoded `/ \ % ;` or control characters, invalid UTF-8) → 400 `BAD_REQUEST`; what is no URI
+  at all (a raw `\`, a broken `%` escape) → 400 without a body.
+- **Headers:** a service never receives the browser's `Cookie`, `Authorization`, `X-XSRF-TOKEN`, `Forwarded`,
+  `X-Forwarded-*`, `X-Real-IP` or `X-Oms-*`; the browser never receives a service's `Set-Cookie` or `WWW-Authenticate`.
+  `X-Request-Id` as in the services: kept when valid, else a new UUID, sent on and answered once.
+- **The gateway's own errors** are `ErrorResponse`s with a `code` and `Cache-Control: no-store`: 413 `PAYLOAD_TOO_LARGE`
+  (body above 1 MB), 503 `SERVICE_UNAVAILABLE` + `Retry-After: 5` (service down or no free connection), 504
+  `GATEWAY_TIMEOUT` (no answer in 20 s, import 70 s), 500 `INTERNAL_ERROR`. After a 503 or 504 on a write the outcome
+  is unknown: the service may have done it. A service's own answers pass through as they are.
+
 ## Front-end consumers
 
 The exact list of calls oms-web makes, each matched to its endpoint, is generated: `architecture/generated/oms-web.md`.
@@ -164,5 +183,6 @@ The table below says what depends on them.
 |------|----|------|--------|
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
+| oms-gateway | stores-, inventory-, order-service | proxied `/v1/**` (above) | Built; only the anonymous reads pass until the session is built |
 | oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Planned (step 7d): the gateway's `/auth/**` handlers and its token relay; it never retries a `POST /auth/**` |
 | auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |

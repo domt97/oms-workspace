@@ -26,6 +26,55 @@ def published(root: Path, relative: str, text: str) -> list[str]:
     return [p["event"] for p in extract_facts.extract_published(java, root, code)]
 
 
+class GatewayRoutesTest(unittest.TestCase):
+    YAML = """
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # the import first
+            - id: import
+              uri: ${STORES_SERVICE_URL:http://localhost:8048}
+              predicates:
+                - Method=POST
+                - Path=/v1/store/*/import
+              metadata:
+                response-timeout: 70000
+            - id: store
+              uri: http://localhost:8048
+              predicates:
+                - Path=/v1/store/**
+server:
+  port: 8078
+"""
+
+    def test_routes_in_order_with_predicates_and_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "src/main/resources/application.yaml", self.YAML)
+            routes = extract_facts.extract_gateway_routes(Path(tmp))
+        self.assertEqual([
+            {"id": "import", "uri": "${STORES_SERVICE_URL:http://localhost:8048}",
+             "predicates": ["Method=POST", "Path=/v1/store/*/import"], "response_timeout": "70000"},
+            {"id": "store", "uri": "http://localhost:8048", "predicates": ["Path=/v1/store/**"], "response_timeout": ""},
+        ], routes)
+
+    def test_the_routes_are_rendered_in_a_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "gw/src/main/resources/application.yaml", self.YAML)
+            rendered = extract_facts.render_md("gw", extract_facts.extract_service(root / "gw", root))
+        self.assertIn("| import | `Method=POST`, `Path=/v1/store/*/import` | `${STORES_SERVICE_URL:http://localhost:8048}` "
+                      "| `70000` ms |", rendered)
+        self.assertIn("| store | `Path=/v1/store/**` | `http://localhost:8048` | default |", rendered)
+
+    def test_a_service_without_routes_has_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), "src/main/resources/application.yaml", "server:\n  port: 1\n")
+            self.assertEqual([], extract_facts.extract_gateway_routes(Path(tmp)))
+
+
 class PublishedEventsTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
