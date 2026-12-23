@@ -6,7 +6,13 @@
 
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
-| – | – | – | – |
+| public | GET | `/auth/csrf` | `AuthController#csrf` |
+| public | POST | `/auth/login` | `AuthController#login` |
+| public | POST | `/auth/logout` | `AuthController#logout` |
+| public | GET | `/auth/me` | `AuthController#me` |
+| public | POST | `/auth/password` | `AccountController#changePassword` |
+| public | POST | `/auth/sign-out-everywhere` | `AccountController#signOutEverywhere` |
+| public | POST | `/auth/sign-up` | `AccountController#signUp` |
 
 ## Gateway routes (in order; the path guard and the security chain decide first)
 
