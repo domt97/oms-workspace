@@ -18,7 +18,7 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 | `StoreCollection` | merchandising group, list of `ProductId` | `store_collections`, `product_collections` |
 | Outbox | `ProductCreated` / `ProductUpdated` / `MerchantMemberChanged`; `id` = payload `eventId`, JSONB `payload` and `correlation_context`; rows inserted and deleted in the same transaction, so the table is always empty and Debezium publishes from the WAL; `store.debezium_heartbeat` is a table of the connector setup (no merchant data, not Flyway) | `outbox_events` |
 
-**Publishes:** `ProductCreated` (on create and on Excel import, `version` 0), `ProductUpdated` (update-product PUT) and `MerchantMemberChanged` (every member write: registration with a token, admin assign/transfer, republish, invitation accept, member edit and remove). Tables: `store_products.version`, `product_skus.store_id` / `removed_at`, `UNIQUE (store_id, sku)`.
+**Publishes:** `ProductCreated` (on create and on Excel import, `version` 0), `ProductUpdated` (update-product PUT) and `MerchantMemberChanged` (every member write: registration, admin assign/transfer, republish, invitation accept, member edit and remove). Tables: `store_products.version`, `product_skus.store_id` / `removed_at`, `UNIQUE (store_id, sku)`.
 **Consumes:** nothing yet.
 **Internal API:** `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` for order-service (read-only: store, merchant status, open now from `Store.openAt`, SKU prices; `integration.md` → *Planned synchronous calls*).
 **Outbound ports (not implemented yet):** `InventoryServiceClient.checkItemDetail`, `PromotionServiceClient`.

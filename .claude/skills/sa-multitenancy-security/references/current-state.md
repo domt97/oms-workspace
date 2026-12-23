@@ -24,7 +24,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - `ProductCreated` carries `merchantId`; the consumer copies it onto the new inventories.
 
 **Authentication / authorization**
-- **stores-service:** Spring Security (oms-core `OmsSecurity`), `/v1` OPTIONAL: the member, invitation and `/me` paths and `GET …/merchants/*/stores` need a user token, `/v1/store/admin/**` the `platform-admin` role from an `oms-admin` token; every other existing endpoint still takes no token, and its path `merchantId` is trusted. `/internal` OPEN.
+- **stores-service:** Spring Security (oms-core `OmsSecurity`), `/v1` ENFORCE except three anonymous storefront reads (store detail, product search, product detail), which check no membership; `/v1/store/admin/**` needs the `platform-admin` role from an `oms-admin` token. Every seller use case calls `SellerAccessGuard` first (not a member or store not held → 404, role → 403); writes decide on the caller's member row locked `FOR SHARE`. `/internal` OPEN. No actuator (open question 84).
 - **order-service:** `/v1` and `/internal` ENFORCE; every store-order call checks the caller's `store_access` row (the OWNER, or a MANAGER/STAFF holding the store; else 404); actuator only on the management port.
 - **inventory-service:** no Spring Security yet: no token, the path `merchantId` is trusted.
 - **auth-service:** `/internal` ENFORCE with audience `oms-auth-internal`, plus `GatewayClientRule` (`azp` must be `oms-gateway`, else 403; open question 79); `/v1/**` and every path outside `/internal/**` denied; actuator only on the management port. It trusts `X-Oms-Client-Ip` only because nothing but the gateway's token passes; `server.forward-headers-strategy: none`.
@@ -39,7 +39,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Log values that come from the caller are escaped (`LogSanitizer.escape`: control characters and U+2028/2029) so they cannot forge log lines. An inbound `X-Request-Id` is kept only if it matches `^[A-Za-z0-9._-]{1,64}$`, but it is still trusted as given: a caller can reuse another request's id. Acceptable until authentication exists. Only the keys configured in `app.logging.mdc.fields` reach the MDC from a request, each checked against its format and for control characters; never configure personal data (phone, email, names). Query values are caller-chosen on any route: never log a tenant id (`merchantId`) from the query. Reserved keys (`requestId`, `eventId`, `kafka*`, `sqsMessageId`) can never come from a request, so a caller cannot forge the cross-service join key.
 
 ## Known gaps
-- inventory-service and stores-service's older endpoints take no token and trust the path merchant; stores' `/internal` is unprotected (open question 65).
+- inventory-service takes no token and trusts the ids it is given; stores' `/internal` is unprotected (open question 65).
 - inventory public reads are not merchant-scoped (open question 6).
 - Merchant `status` ignored everywhere.
-- S3 import is scoped by the server (`{merchantId}/{storeId}/imports/{fileName}` in the configured bucket, BR-CAT-16), but the path merchant is trusted (no authentication), so whoever can call the endpoint for a merchant can read that merchant's import files.
+- S3 import is scoped by the server (`{merchantId}/{storeId}/imports/{fileName}` in the configured bucket, BR-CAT-16), and only the OWNER or a MANAGER holding the store may import or ask for an upload URL.
