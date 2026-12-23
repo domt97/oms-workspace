@@ -177,10 +177,14 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 |--------|------|---------|---------|
 | GET | `/auth/csrf` | – | 204; sets `XSRF-TOKEN` when the browser has none |
 | POST | `/auth/login` | `{username, password}` | 200 `{userId, displayName}` + a new session and CSRF cookie; 400 VALIDATION; **401 INVALID_CREDENTIALS: one body and one time (1.15 s) for every refusal**, also when the outcome was lost or the session could not be stored; 403 CSRF_INVALID; 413; 415; 429 RATE_LIMITED + `Retry-After` (BR-USR-10: per address, or per handle and address); 503 AUTH_UNAVAILABLE + `Retry-After` (the password was not checked) |
+| POST | `/auth/sign-up` | `{username, password}` | 201 `{userId}`, no session: the user signs in next; 400 VALIDATION; 403 CSRF_INVALID; 409 HANDLE_TAKEN; 413; 415; 422 PASSWORD_POLICY (BR-USR-09); 429 RATE_LIMITED + `Retry-After` (BR-USR-10: 10 per clock hour and address, refused ones too); 503 AUTH_UNAVAILABLE + `Retry-After` (the user may exist: a retry then answers 409) |
 | GET | `/auth/me` | – | 200 `{userId, displayName}`; 401 UNAUTHENTICATED; 503 AUTH_UNAVAILABLE |
 | POST | `/auth/logout` | none needed | 204 always, with or without a session, also while Redis is down (the cookie goes; the session then ends by its idle timeout); 403 CSRF_INVALID |
+| POST | `/auth/password` | `{currentPassword, newPassword}`, with a session | 200 `{signedIn, otherSessionsSignedOut}`: `signedIn: true` + a new session cookie, or `false`: changed, and the user signs in again; `otherSessionsSignedOut: false`: tell the user and offer sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 403 CSRF_INVALID, 409 PASSWORD_CHANGE_IN_PROGRESS (one change at a time per user), 413, 415, 422 CURRENT_PASSWORD_INVALID, 422 PASSWORD_POLICY, 429 RATE_LIMITED + `Retry-After`, 503 AUTH_UNAVAILABLE + `Retry-After`. 401 UNAUTHENTICATED: not signed in any more (also a form sent twice, after the first one succeeded). **503 PASSWORD_CHANGE_UNKNOWN: maybe changed, signed out:** never retry it; the user signs in with the new or the old password |
+| POST | `/auth/sign-out-everywhere` | none needed, with a session | 204: every session of the user is over, this one at once and other browsers within 5 minutes (a password change finishing at that moment in another browser keeps its new one); 401; 403 CSRF_INVALID; 503 AUTH_UNAVAILABLE + `Retry-After` (this session stays) |
 
-Not built: `/auth/sign-up`, change password, sign out everywhere (plan, gateway PR 2b).
+While a password change runs, another request of that user can get 503 `AUTH_UNAVAILABLE` + `Retry-After: 2`; one sent
+with the cookie from before the change gets 401 after it: repeat it once with the new cookie.
 
 ## Front-end consumers
 
@@ -200,6 +204,6 @@ The table below says what depends on them.
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
 | oms-gateway | stores-, inventory-, order-service | proxied `/v1/**` (above) | Built; with the staff session's token, the anonymous reads without |
-| oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Built: `sign-ins`, `refreshes`, `sign-outs`; planned (gateway PR 2b): sign-up, change password, sign out everywhere. Each call is sent at most once, bounded by auth-service's budget + 2 s, behind a circuit breaker |
+| oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Built: every call. Each call is sent at most once, bounded by auth-service's budget + 2 s, behind a circuit breaker (four: sign-in, sign-up, account actions, refresh and sign-out) |
 | oms-gateway | Keycloak | the client-credentials token of `oms-gateway` for auth-service | Built; fetched by a scheduler, never by a request |
 | auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |
