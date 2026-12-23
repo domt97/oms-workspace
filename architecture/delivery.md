@@ -53,7 +53,7 @@ releasing oms-core.
   A service PR whose pinned version is not published yet has a red `test`: never merge it before the Publish run is green.
   Breaking change in oms-core = MAJOR version (oms-core `README.md`).
 - **inventory-service**, **order-service** and **stores-service** also have a job **`Integration tests`** (`./gradlew integrationTest`: Testcontainers Postgres on the
-  runner's Docker; native SQL, constraints, locks, races; stores-service so far covers its member tables, the rest of its SQL is not).
+  runner's Docker; native SQL, constraints, locks, races; stores-service covers its member tables, and its store and catalog SQL only through one successful call per endpoint).
   auth-service's `Integration tests` job runs a Keycloak and a Redis container instead (sign-in, the counter, the timing floor). It is not a required check yet. Everything else is unit tests
   only (no Docker): Debezium and Kafka behaviour stay manual checks.
 - **oms-workspace:** `Script tests` runs the unit tests (`python3 -m unittest discover -s scripts/tests`: the facts

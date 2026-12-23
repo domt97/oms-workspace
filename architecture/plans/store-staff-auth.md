@@ -379,7 +379,7 @@ sequenceDiagram
 - That lock is taken in the same id order as the other member rows the transaction touches.
 - Under the lock it re-checks the actor's status and role.
   - The actor has become REMOVED (for example, an old OWNER after a transfer) → 404, nothing written.
-  - The actor's role or stores no longer allow the action → 403.
+  - The actor's role no longer allows the action → 403; the actor no longer holds the store → 404 "Store not found".
 
 **Global lock order**
 1. The merchant row, `FOR NO KEY UPDATE` (never `FOR UPDATE`: that blocks the `FOR KEY SHARE` every member insert takes through its foreign key, and a transfer and an accept would deadlock). Taken only by assign-owner and transfer; registration inserts a new merchant.
@@ -387,7 +387,7 @@ sequenceDiagram
 3. All member rows the transaction touches, one statement per row, in ascending lowercase-UUID-string order (Postgres's uuid order; `UUID.compareTo` is not): acting member and creator `FOR SHARE`, targets `FOR NO KEY UPDATE`; a row needed twice is locked once, in the stronger mode. Every decision uses the rows as locked, never an earlier read.
 - Republish locks one member row per transaction.
 - **Transfer, edit and remove never lock an invitation** (accept and revoke lock the invitation before member rows; the reverse order would let them deadlock). A future "remove a member and revoke its invitations" must lock the invitations first.
-- Member writes run with `lock_timeout` 2 s. A lock wait that runs out answers 503 `MEMBER_BUSY` with `Retry-After: 1` (built in A1: classified by SQL state in the member services only, mapped in `StoreExceptionHandler`; stores `CLAUDE.md`).
+- Member writes run with `lock_timeout` 2 s. A lock wait that runs out answers 503 `MEMBER_BUSY` with `Retry-After: 1` (built in A1: classified by SQL state in the member services and around the acting member's lock in `SellerAccessGuard` only, mapped in `StoreExceptionHandler`; stores `CLAUDE.md`).
 
 **When a version guard misses**
 - A writer that holds the row lock cannot miss its own guard (republish and every other writer lock the row first): there the guard is an assertion (500 if it ever fires).
@@ -650,8 +650,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **A3**: list, edit and remove members (U1 f–h, U11, U15) with the acting member's `FOR SHARE`; the stale-edit 409 code is decided there (D-A6). Remove must delete the member's `merchant_member_stores` rows in the same transaction (D-A4) and test it: every locking read builds a `MerchantMember`, which refuses a REMOVED member that still holds stores (a 500).
   - **Decided 2026-12-13 for A3:** D-A6 the stale-edit code is 409 `MEMBER_CHANGED`, checked after "nothing changed" (200, nothing written) so a retry is harmless; Q1 a MANAGER targeting the OWNER's or another MANAGER's id → 404 (403 only for its own id); Q2 the OWNER may change a member MANAGER ↔ STAFF; Q3 a MANAGER may move a STAFF between its own stores; Q4 editing a REMOVED member → 404 (an edit never reactivates; only an invitation does); Q5 removing a REMOVED member: OWNER 200 nothing written, MANAGER 404; Q6 the member list shows ACTIVE members only; Q7 a rejoined MANAGER's old pending invitations count again if it holds the stores again (U12 as written; 7-day expiry); remove carries no version; one PR; V14 `idx_merchant_members_merchant (merchant_id, id)` for the list. Not decided by a rule and stated instead: edit and remove ignore the merchant's status (Q35) and may grant a closed store.
   - Lock modes and order, guard misses and the busy mapping: §6 (*Global lock order*, *When a version guard misses*).
-  - **Decided 2026-12-12:** `merchant_members.updated_by_user_id` records who made the last content change (a republish leaves it; never in the event); a transfer to the current OWNER answers 200 and writes nothing; removing a member deletes its `merchant_member_stores` rows (the current set only); stores logs security denials without a metric until PR B adds actuator; republish returns `{published, nextCursor, busy}` and stops at a busy member so none is passed over.
-  - `MEMBER_BUSY` is classified by SQL state in the member services only (other endpoints keep their handling).
+  - **Decided 2026-12-12:** `merchant_members.updated_by_user_id` records who made the last content change (a republish leaves it; never in the event); a transfer to the current OWNER answers 200 and writes nothing; removing a member deletes its `merchant_member_stores` rows (the current set only); stores logs security denials without a metric until a PR of its own adds actuator (decided 2026-12-23: not in PR B; open question 84); republish returns `{published, nextCursor, busy}` and stops at a busy member so none is passed over.
+  - `MEMBER_BUSY` is classified by SQL state in the member services only, and since PR B around the acting member's lock of a seller write (other failures keep their handling).
   - Member user ids also refuse an unpaired surrogate (order-service dead-letters it; oms-core's `UserId.isValid` accepts it: an oms-core gap to fix with the other oms-core security findings).
 - The master list of PR A (all three slices together):
   - Domain: `MerchantMember`, the role and status types, `MerchantInvitation` (with the creator check of U12), exceptions.
@@ -671,8 +671,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR B** (`feature/store-members-enforce`, branched from `develop` after PR A is merged)
   - v1 `enforce`, with the three anonymous GETs.
   - The acting user in every command; the policy checked first, with the acting row locked `FOR SHARE` on writes.
-  - Product import is not transactional (stores `CLAUDE.md`): the acting row's `FOR SHARE` is taken inside each `TransactionTemplate` step.
-  - `ImportProductService` turns every `BusinessException` into a FAILED import with 200 (`ImportProductService.java:148-176`); `ForbiddenException` extends it, so the per-step membership re-check must rethrow `ForbiddenException` and `NotFoundException`. While a step holds it, an OWNER edit of that MANAGER answers 503 `MEMBER_BUSY` and a transfer 409.
+  - Product import is not transactional (stores `CLAUDE.md`): the acting row's `FOR SHARE` is taken as the first statement of its one `TransactionTemplate` step.
+  - `ImportProductService` turns every `BusinessException` into a FAILED import with 200 (`ImportProductService.java:148-176`); `ForbiddenException` extends it, so the per-step membership re-check rethrows `ForbiddenException`, `MemberAccessNotFoundException` and `MemberBusyException` (not every `NotFoundException`: others stay a FAILED import). While the step holds it, an OWNER edit of that MANAGER, or a transfer, that waits longer than 2 s answers 503 `MEMBER_BUSY`; the step has its own deadline (30 s).
   - Registration requires a token.
   - `ownerId` optional.
   - A config test that the committed `application.yaml` is `enforce`.
@@ -707,7 +707,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR 1**, three parts, each a branch from `develop`; stores-service PR B waits for all three.
   - **1a** (`feature/staff-sign-in`): **built.** How it works: oms-web `docs/architecture.md` §6.1.
   - **1b** (`feature/store-orders`): **built.** How it works: oms-web `docs/architecture.md` §6.2. Decided 2026-12-23: an open orders page keeps checking in a hidden tab, so it stays signed in for up to the realm's 10 h (`ssoSessionMaxLifespan`) instead of 30 idle minutes.
-  - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: until stores-service PR B, and inventory-service PR B for stock, the server does not refuse it.
+  - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: stores-service refuses it (PR B); for stock the server does not until inventory-service PR B.
 - **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths.
 
 ### 11. Test strategy
@@ -796,7 +796,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 6. order-service PR B, enforce / enforce. **This closes open question 72.**
 7. Staff sign-in (ADR 0009): 7a the workspace docs; 7b development (the realm); 7c auth-service; 7d: the 7d workspace docs; development `feat/gateway-realm` (then a `keycloak_data` reset and the smoke checks); the auth-service test PR (K4 green before gateway PR 2a) and its bulkhead PR; the oms-gateway skeleton (the user pushes it), PR 1, PR 2a, PR 2b. oms-web PR 1 (step 8) may start coding once the 7d docs fix the contract and merges after gateway PR 2b and the Vite smoke; it uses `redirect: 'manual'`, reads `code` and `Retry-After`, sends the CSRF header from `client.ts` only (never on the S3 upload) and tells a 503 on import by its code.
 8. oms-web PR 1: 1a sign-in, sign-up, change password, the member's merchants and stores (**done**); 1b orders (**done**); 1c invitations and members (**done**).
-9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c).
+9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c). **Done.**
 10. inventory-service PR A.
 11. inventory-service PR B.
 12. oms-web PR 2.
