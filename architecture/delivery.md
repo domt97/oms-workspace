@@ -30,7 +30,8 @@ releasing oms-core.
   (8088) has no Swagger (internal endpoints only) and needs the local Keycloak (Redis is optional: without it the sign-in counter fails open); outside `localdev` its secrets
   have no default (auth-service `CLAUDE.md`, *Build & run*).
 - Web: Node 20.19+ or 22.12+; in `repos/oms-web` run `npm install`, then `npm run dev` → http://localhost:5173
-  (Seller Centre `/seller`). It proxies to the services on 8048 / 8058. `npm run check` = typecheck + layer rule + tests.
+  (Seller Centre `/seller`). It proxies to oms-gateway on 8078 (which needs Redis, Keycloak, auth-service and
+  the services behind it) and must run on port 5173, the only origin the gateway accepts locally. `npm run check` = typecheck + layer rule + tests.
 
 ## CI (GitHub Actions, `.github/workflows/ci.yml` in each code repo)
 
