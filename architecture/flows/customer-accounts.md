@@ -1,7 +1,8 @@
 # Flow: Customer accounts (sign-up, sign-in, profile)
 
 Status: **not built** (ADR 0010). Sign-up, sign-in and the session exist for the Seller Centre
-(`store-staff-access.md`); customer-service, its route and the storefront's pages do not. Rules: BR-USR-08, 10, 14..18.
+(`store-staff-access.md`); customer-service, its route and the storefront's pages do not; the merchant limit in
+stores-service is built. Rules: BR-USR-08, 10, 14..18.
 
 ## A new shopper
 
