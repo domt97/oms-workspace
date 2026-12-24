@@ -217,7 +217,13 @@ Through oms-gateway (`/v1/customer/**`), with the user's token; the customer is 
 | PUT | `/v1/customer/me` | `{name, phone, revision?}` | 201 created; 200 updated, or nothing to change; 404 `CUSTOMER_PROFILE_NOT_FOUND`; 409 `PROFILE_CHANGED`; 409 `SIGNED_IN_USER_CHANGED` |
 | DELETE | `/v1/customer/me` | – | 204, also when there is none; 409 `SIGNED_IN_USER_CHANGED` |
 
-- **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID.
+- **Order of the answers:** 415 or 413 (PUT) → 401 → 403 → 400 → the call's own answers (for PUT see below).
+- **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID; 503
+  `CUSTOMER_BUSY` + `Retry-After: 1` when the database is busy or not reachable (the write may have been saved; repeating
+  the same call is safe); 503 `AUTH_UNAVAILABLE` + `Retry-After` when no signing key can be loaded.
+- **PUT:** 415 `UNSUPPORTED_MEDIA_TYPE` unless the body is JSON, 413 `PAYLOAD_TOO_LARGE` above 4 KB.
+- **400** has the code `VALIDATION_FAILED`. Its `errors[]` is text for display, never to be parsed: the web form checks the
+  fields itself. A number or boolean where text belongs is a 400 too.
 - **`X-Expected-User`** (PUT and DELETE): the user the page was loaded for, i.e. `customerId` of the GET, or `userId` of
   `/auth/me` when there is no profile yet. Missing or not a UUID → 400. Only compared with the token's user; the write uses
   the token's.
@@ -226,7 +232,7 @@ Through oms-gateway (`/v1/customer/**`), with the user's token; the customer is 
   turns a national number (`0901…`) into that form, because it knows the shopper's country and the service does not
   (BR-MER-01).
 - **`revision`** is opaque, made by the server, new on every write and never reused. Absent or null = the client saw no profile; a
-  malformed one counts as old.
+  malformed text counts as old.
 - **PUT, in this order:** 400 → 409 `SIGNED_IN_USER_CHANGED` → no profile: 201 without a `revision`, 404 with one → the
   stored content equals the sent one: 200, nothing written, whatever the `revision` (so a retry after a lost answer is
   harmless) → missing or old `revision`: 409 `PROFILE_CHANGED` → 200 updated.

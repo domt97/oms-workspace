@@ -54,13 +54,16 @@ nothing. A registration that fails, for example on a taken code, uses no place.
 stores-service ignores a sent value and returns null, the stored values are cleared, and a later release drops the column.
 
 **Personal data stays out of customer-service's logs.** oms-core 1.3.1 logs a failed `@Valid` without the typed values.
-It does not cover five other ways, which customer-service closes itself:
+It does not cover the ways below, which customer-service closes itself:
 - An exception message never holds a typed value: other refusals still log it, with a stack trace (open question 47).
-- Name and phone travel only in a JSON body: the request log prints query and form parameters, these two unredacted.
+- oms-core's request log is off: it prints query and form parameters, these two unredacted. A PUT that is not JSON is
+  refused before Spring turns a form body into parameters.
 - `HandlerMethod` and `ExceptionHandlerExceptionResolver` stay at INFO, also when Spring is at DEBUG, where they print the
   body's values.
 - Every request, command, result and response object with the name or phone redacts `toString`: Spring MVC prints them at
   DEBUG, also when the save succeeds.
+- Tomcat, Spring's JDBC classes and the Postgres driver stay at INFO: below it they print the raw request (with the token)
+  and the values bound to a statement.
 - Every database connection, Flyway's included, sets `logServerErrorDetail=false`: a constraint error otherwise quotes the
   whole row.
 
