@@ -9,7 +9,7 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 
 | Aggregate | Holds | Tables |
 |-----------|-------|--------|
-| `Merchant` | seller company: `code` (letters and digits, unique, case-insensitive), `name`, status (`ACTIVE`, `SUSPENDED`) | `merchants` |
+| `Merchant` | seller company: `code` (letters and digits, unique, case-insensitive), `name`, status (`ACTIVE`, `SUSPENDED`). How many each account has registered (at most 5, BR-MER-11) is a counter per `user_id`, not part of the aggregate | `merchants`, `merchant_registration_counters` |
 | `MerchantInvitation` | a member's bearer invitation to join as MANAGER or STAFF (never OWNER): stores (≤ 100, possibly none), status (`PENDING`, `ACCEPTED`, `REVOKED`; EXPIRED is derived), 7-day expiry, creator, `revoked_by_member_id`, `accepted_by_user_id`; only the SHA-256 of the code is stored; rows kept | `merchant_invitations`, `merchant_invitation_stores` |
 | `MerchantMember` | a user's membership of a merchant: `user_id` (IdP subject), role (`OWNER`, `MANAGER`, `STAFF`), status (`ACTIVE`, `REMOVED`; rows never deleted, a rejoin keeps the id), `version`, the stores a MANAGER/STAFF holds (the current set only); at most one ACTIVE OWNER per merchant | `merchant_members` (index `idx_merchant_members_merchant` for the member list, V14), `merchant_member_stores` |
 | `Store` | belongs to a merchant (`merchant_id` FK); status (`ACTIVE`, `INACTIVE`, `SUSPENDED`, `CLOSED`), `StoreConfig`, `Address`, `BusinessHour[]` | `stores`, `store_addresses`, `store_configs`, `store_business_hours` |

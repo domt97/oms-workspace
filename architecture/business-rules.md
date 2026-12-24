@@ -27,7 +27,7 @@
 | BR-MER-08 | **Exactly one OWNER per merchant**: the registering user, until the platform admin transfers it. Only the platform admin assigns or transfers it (a merchant with no OWNER gets one only from the admin); on a transfer the old OWNER's membership is removed, and the new OWNER may invite them back. | 🟢 2026-11-29 (Q36, Q38). ✅ admin assign/transfer; exactly one active OWNER for every merchant registered since sign-in is required |
 | BR-MER-09 | A user may be a member of **several merchants**, with one role in each. | 🟢 2026-11-29 (Q40). Built: stores-service, oms-web |
 | BR-MER-10 | **Invitations and limits:** an invitation is a code that whoever holds it can accept once, within **7 days**, unless revoked; it carries at least 128 bits of randomness, and the invitation list shows who accepted it. A MANAGER or STAFF member holds at most **100 stores**; the OWNER holds all stores of the merchant. | 🟢 2026-11-29. ✅ invitations (7 days, single use, revocable, 256-bit code stored as a hash, ≤ 100 stores per member) |
-| BR-MER-11 | **One account registers at most 5 merchants**, for the life of the account; a transfer (BR-MER-08) neither uses nor frees a place. The sixth → 409. | 🟢 2026-12-24 (ADR 0010). Not built: no limit today (open question 33) |
+| BR-MER-11 | **One account registers at most 5 merchants**, for the life of the account; a transfer (BR-MER-08) neither uses nor frees a place. The sixth → 409. | 🟢 2026-12-24 (ADR 0010). ✅ stores-service (`merchant_registration_counters`). Per account, not per person (open question 33) |
 
 ## Channels & users
 

@@ -6,8 +6,8 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 - PostgreSQL 16, one database + schema per service (`store`, `inventory`). Spring Data JPA / Hibernate 6.4, Flyway.
-- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V14`, inventory-service `V9`.
-- `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) `stores` and the member and invitation tables (V12, V13) do, and the catalog's and store's child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1).
+- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V16`, inventory-service `V9`.
+- `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) `stores` and the member and invitation tables (V12, V13) do, and the catalog's and store's child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1); `merchant_registration_counters` (V15) is the exception, keyed by `user_id` because it counts per account.
 - Inventory constraints (`inventory-service/.../db/migration/V1`..`V9`):
   - `inventories`: `UNIQUE (store_id, sku)` (`uk_inventory_store_sku`), indexes on store, sku, (store, product).
   - `stock_reservations`: indexes on `inventory_id`, `status`, plus partial `idx_stock_reservation_expiry (expires_at, id) WHERE status = 'RESERVED'` (V2, serves the expiry keyset query — keep `status = 'RESERVED'` a SQL literal there, a bound parameter stops the planner using a partial index under generic plans); `UNIQUE (order_id, order_item_id)` (`uk_stock_reservation_order_item`, V4, one reservation per order line, BR-INV-07; it serves lookups by order and replaced V1's plain `order_id` index).
