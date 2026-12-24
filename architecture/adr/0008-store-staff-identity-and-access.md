@@ -1,6 +1,6 @@
 # ADR 0008 — Store staff identity and access: OIDC through a gateway, membership owned by stores-service
 
-Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built up to rollout step 9 (below); inventory-service and the service credentials are not built yet. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
+Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built up to rollout step 9 (below) and the first part of step 10, inventory-service's copy of the memberships; its access check and the service credentials are not built yet. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
 BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closes when built: 72, 65, 6, 52 (33 keeps its rate-limit and Q37 parts).
 
 ## Context
