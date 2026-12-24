@@ -242,6 +242,16 @@
       },
       {
         "active": true,
+        "class": "MerchantMemberChangedConsumer",
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/message/MerchantMemberChangedConsumer.java",
+        "group": "inventory-merchant-member-changed",
+        "topics": [
+          "MerchantMemberChanged"
+        ],
+        "transport": "kafka"
+      },
+      {
+        "active": true,
         "class": "ProductCreatedConsumer",
         "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/message/ProductCreatedConsumer.java",
         "group": "product-consumer",
@@ -292,11 +302,15 @@
       }
     ],
     "migrations": {
-      "latest": "V5__outbox_events.sql",
+      "latest": "V9__stock_movements_idempotency_key.sql",
       "tables": [
         {
           "created_in": "V1__init_inventory_tables.sql",
           "table": "inventories"
+        },
+        {
+          "created_in": "V6__merchant_member_access.sql",
+          "table": "merchant_member_access"
         },
         {
           "created_in": "V5__outbox_events.sql",
@@ -379,18 +393,10 @@
       },
       {
         "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StockMovementController.java",
-        "handler": "StockMovementController#getAllProductInventory",
+        "handler": "StockMovementController#getStockMovements",
         "hidden": false,
         "method": "GET",
         "path": "/v1/inventory/inventories/stock-movements/{inventoryId}",
-        "visibility": "public"
-      },
-      {
-        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/InventoryController.java",
-        "handler": "InventoryController#getInventory",
-        "hidden": false,
-        "method": "GET",
-        "path": "/v1/inventory/inventories/{inventoryId}",
         "visibility": "public"
       },
       {
@@ -400,10 +406,43 @@
         "method": "POST",
         "path": "/v1/inventory/inventories/{inventoryId}",
         "visibility": "public"
+      },
+      {
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StoreInventoryController.java",
+        "handler": "StoreInventoryController#get",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}",
+        "visibility": "public"
+      },
+      {
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StoreInventoryController.java",
+        "handler": "StoreInventoryController#adjust",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-adjustments",
+        "visibility": "public"
+      },
+      {
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StoreInventoryController.java",
+        "handler": "StoreInventoryController#movements",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-movements",
+        "visibility": "public"
+      },
+      {
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StoreInventoryController.java",
+        "handler": "StoreInventoryController#byProduct",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/products/{productId}/inventories",
+        "visibility": "public"
       }
     ],
     "use_cases": [
       "AdjustStockUseCase",
+      "ApplyMemberSnapshotUseCase",
       "ConfirmStockReservationUseCase",
       "CreateInventoryUseCase",
       "ExpireStockReservationUseCase",
@@ -697,18 +736,66 @@
       },
       {
         "file": "oms-web/src/adapters/http/inventory/inventoryService.ts",
-        "handler": "StockMovementController#getAllProductInventory",
-        "method": "GET",
-        "path": "/v1/inventory/inventories/stock-movements/{inventoryId}",
+        "handler": "StoreInventoryController#adjust",
+        "method": "POST",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-adjustments",
         "service": "inventory-service",
         "visibility": "public"
       },
       {
         "file": "oms-web/src/adapters/http/inventory/inventoryService.ts",
-        "handler": "InventoryController#adjustStock",
-        "method": "POST",
-        "path": "/v1/inventory/inventories/{inventoryId}",
+        "handler": "StoreInventoryController#movements",
+        "method": "GET",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-movements",
         "service": "inventory-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/inventory/inventoryService.ts",
+        "handler": "StoreInventoryController#byProduct",
+        "method": "GET",
+        "path": "/v1/inventory/merchants/{merchantId}/stores/{storeId}/products/{productId}/inventories",
+        "service": "inventory-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/orders/ordersService.ts",
+        "handler": "StoreOrderController#list",
+        "method": "GET",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders",
+        "service": "order-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/orders/ordersService.ts",
+        "handler": "StoreOrderController#get",
+        "method": "GET",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}",
+        "service": "order-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/orders/ordersService.ts",
+        "handler": "StoreOrderController#accept",
+        "method": "POST",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept",
+        "service": "order-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/orders/ordersService.ts",
+        "handler": "StoreOrderController#reject",
+        "method": "POST",
+        "path": "/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/reject",
+        "service": "order-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "InvitationAcceptController#accept",
+        "method": "POST",
+        "path": "/v1/store/invitations/accept",
+        "service": "stores-service",
         "visibility": "public"
       },
       {
@@ -732,6 +819,54 @@
         "handler": "MerchantController#getMerchant",
         "method": "GET",
         "path": "/v1/store/merchants/{merchantId}",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "InvitationController#list",
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/invitations",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "InvitationController#create",
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/invitations",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "InvitationController#revoke",
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/invitations/{invitationId}/revoke",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "MerchantMemberController#list",
+        "method": "GET",
+        "path": "/v1/store/merchants/{merchantId}/members",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "MerchantMemberController#edit",
+        "method": "PUT",
+        "path": "/v1/store/merchants/{merchantId}/members/{memberId}",
+        "service": "stores-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/stores/membersService.ts",
+        "handler": "MerchantMemberController#remove",
+        "method": "POST",
+        "path": "/v1/store/merchants/{merchantId}/members/{memberId}/remove",
         "service": "stores-service",
         "visibility": "public"
       },
@@ -913,6 +1048,8 @@
       "CategoryPort",
       "CollectionPort",
       "InventoryPort",
+      "InvitationPort",
+      "MemberPort",
       "MembershipPort",
       "MerchantPort",
       "OrderPort",
@@ -921,6 +1058,8 @@
       "SellerWorkspacePort",
       "SessionPort",
       "ShopDirectoryPort",
+      "ShopperStockPort",
+      "StoreOrderPort",
       "StorePort"
     ]
   },
