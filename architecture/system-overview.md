@@ -14,7 +14,7 @@ flowchart LR
     subgraph inventory-service
         PC --> IUC[Use cases]
         SC --> IUC
-        IAPI[REST /v1/inventory/inventories] --> IUC
+        IAPI[REST /v1/inventory/...] --> IUC
         SQS[SqsReservationExpireConsumer] --> IUC
         IUC --> IDB[(Postgres: inventory)]
     end
@@ -36,7 +36,7 @@ flowchart LR
 Java 17 · Spring Boot 3.2.3 · Spring Data JPA / Hibernate 6.4 · PostgreSQL 16 + Flyway ·
 MapStruct 1.6.3 · Lombok · SpringDoc OpenAPI · Kafka (spring-kafka) · Spring Cloud AWS SQS ·
 AWS SDK v2 (S3; stores-service signs presigned PUTs and the oms-web Seller Centre uploads import files straight to S3; real-environment setup: open question 57) · Gradle; `oms-core` pinned by version from GitHub Packages (composite build locally, ADR 0005) · LocalStack for local AWS ·
-Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service (except the three storefront reads and `/internal`) and order-service (every path) check the token and the caller's membership; inventory-service not yet. Staff sign in on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009): both are built, and the Seller Centre of oms-web signs in through them; the gateway runs on a supported Spring Boot line, not 3.2.3 (ADR 0009).
+Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service (except the three storefront reads and `/internal`), inventory-service (except its one storefront read and `/internal`) and order-service (every path) check the token and the caller's membership. Staff sign in on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009): both are built, and the Seller Centre of oms-web signs in through them; the gateway runs on a supported Spring Boot line, not 3.2.3 (ADR 0009).
 
 auth-service is the exception to the data and messaging parts: no database, JPA, Flyway, Kafka, SQS or S3, and no
 `core` profile (its own Redis counter and Keycloak client instead).
@@ -91,5 +91,5 @@ Merchant isolation (`CLAUDE.md` rule 4, `vision.md`): merchant → store; custom
 - In stores-service, only `stores` has `merchant_id`; child tables are scoped by `store_id`.
 - Every inventory-service table has `merchant_id`.
 
-stores-service takes the merchant from the path (`/v1/store/merchants/{merchantId}/...`); inventory-service REST does not (open question 6).
+stores-service takes the merchant from the path (`/v1/store/merchants/{merchantId}/...`); so does inventory-service (`/v1/inventory/merchants/{merchantId}/...`), except its storefront read (open question 6) and two deprecated paths.
 Merchants are owned by stores-service (table `merchants`, FK from `stores`); inventory only stores the `merchant_id` it receives with `ProductCreated`.

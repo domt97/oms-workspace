@@ -14,7 +14,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 **Paging**
 - Product search uses offset paging: `PageRequest`, which also runs a `COUNT(*)` (`oms-core/.../util/PageUtils.java`, `StoreProductPersistenceAdapter.searchProducts`).
 - `pageSize` has **no upper bound** (`StoreProductController.getStoreProducts`, `@RequestParam(defaultValue = "10") Integer pageSize`).
-- `GET /v1/inventory/inventories/stock-movements/{inventoryId}` returns **every** movement of an inventory, with no paging. `stock_movements` is append-only, so this response grows forever.
+- inventory's stock movements: the store-scoped path is a keyset page on `(created_at, id)` (at most 50, index of V8). The deprecated `GET /v1/inventory/inventories/stock-movements/{inventoryId}` still returns **every** movement, unpaged, until it is removed (open question 52).
 
 **Bulk paths**
 - Excel import (BR-CAT-13) is bounded: `ProductExcelReader` copies the S3 object (≤ 5 MB) to a temp file and streams only the three import sheets with SAX (row caps 1,000 / 10,000 / 20,000, text and styles budgets); never `XSSFWorkbook`, which loads every cell. The write is one transaction (one Hikari connection), synchronously in the request: measured 6.5 s for a file at the limits, ~15 s for three at once (512 MB heap, ≤ 220 MB used). One import per store; server slots = heap / 128 MB − 1, at most 4 (database pool 10), waiting up to 40 s with at most 20 waiters. Crafted files at every budget: 3 at once ≤ 367 MB of a 512 MB heap.
@@ -37,4 +37,4 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Unbounded `pageSize` on product search; unpaged stock-movement listing.
 - Excel import is synchronous (bounded, but long at the limits): move to async (202 + job) if 503s or slow imports show up.
 - Expiry throughput and lack of instance cooperation (open question 22).
-- inventory-service has Spring Boot's standard metrics and those of its membership copy, none for stock; stores-service has the standard ones and its refusal counters; both on the management port (see `sa-resilience-observability`).
+- inventory-service has Spring Boot's standard metrics and those of its membership copy and access checks, none for stock quantities; stores-service has the standard ones and its refusal counters; both on the management port (see `sa-resilience-observability`).
