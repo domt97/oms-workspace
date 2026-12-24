@@ -7,7 +7,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## OMS today (verified in code)
 **Paths**
 - stores-service: `/v1/store/merchants/{merchantId}/stores/{storeId}/...` (controllers under `infrastructure/rest/api`, class-level `@RequestMapping("/v1/store")`). Internal: `/internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (`OrderQuoteInternalController` under `infrastructure/rest/internal`, `@Hidden`; a read sent as `POST` because of the SKU list).
-- inventory-service: seller paths under `/v1/inventory/merchants/{merchantId}/stores/{storeId}/...` (`StoreInventoryController`); two deprecated seller paths and the anonymous storefront read under `/v1/inventory/inventories/...`, without a merchant (open question 6). Internal: `/internal/v1/inventory/inventories` (`InventoryInternalController`, `@Hidden`).
+- inventory-service: seller paths under `/v1/inventory/merchants/{merchantId}/stores/{storeId}/...` (`StoreInventoryController`); the anonymous storefront read under `/v1/inventory/inventories/products/{productId}`, without a merchant (open question 6). Internal: `/internal/v1/inventory/inventories` (`InventoryInternalController`, `@Hidden`).
 - Prefix convention: `/v<major>/<service>/...` for public APIs and `/internal/v<major>/<service>/...` for service-to-service calls. `architecture/generated/<service>.md` lists every endpoint with its visibility.
 
 **Validation and errors**
@@ -29,7 +29,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Write semantics**
 - Store state changes use action sub-resources: `PUT .../stores/{storeId}/close`, `PUT .../reopen`, `POST .../availability/{storeAvailabilityId}/cancel`, `POST .../collections/{collectionId}/add-products`. Name path variables `<thing>Id` (not `{id}`): the MDC defaults in oms-core `app.logging.mdc.fields` cover the common ones; others are added per service in `application.yaml`.
-- Stock adjustment (`POST …/stock-adjustments`) requires an `Idempotency-Key` header (UUID), kept on the movement it makes, unique per inventory (BR-INV-12): the example to copy for a POST that moves quantities. The deprecated `POST /v1/inventory/inventories/{inventoryId}` has none; a retried request adjusts twice.
+- Stock adjustment (`POST …/stock-adjustments`) requires an `Idempotency-Key` header (UUID), kept on the movement it makes, unique per inventory (BR-INV-12): the example to copy for a POST that moves quantities.
 
 **Documentation and clients**
 - OpenAPI via springdoc 2.3.0 (`/swagger-ui.html`, `@Operation`/`@ApiResponses` on every public endpoint). Internal endpoints are `@Hidden`.
@@ -38,6 +38,5 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## Known gaps
 - inventory's storefront read by product has no merchant in the path (open question 6).
 - Import request not validated; invalid `sortBy`/`direction` → 500 outside product search; no max page size on product search.
-- No idempotency key on the deprecated stock adjustment (open question 84).
 - No HTTP client adapters, timeouts or retry policy defined for service-to-service calls.
 - stores-service update-product's two kinds of 409 have no `ErrorResponse` `code` and differ only by message (other errors carry one, e.g. `MEMBER_BUSY`, `INSUFFICIENT_STOCK`; oms-core `BusinessException.withCode`, `GlobalExceptionHandler.errorResponse(...)`): oms-web re-reads the product to tell them apart.
