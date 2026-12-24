@@ -28,7 +28,7 @@ stores-service publishes each membership as a compacted snapshot event, `Merchan
 Adjacent holes closed in the same plan:
 - stores-service seller endpoints and open self-registration (open question 33);
 - inventory's unscoped seller writes (open question 6);
-- `/internal/**` without service credentials (open question 65);
+- `/internal/**` without service credentials (question 65, closed by step 14);
 - unauthenticated actuator metrics.
 
 **What exists today (verified)**
@@ -244,7 +244,7 @@ inventory-service:
   - `GET /v1/inventory/inventories/products/{productId}` (`:84`) stays anonymous for the storefront (U8).
 - Doc drift: the Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}` as an oms-web call; oms-web never calls it (`inventoryService.ts:43,51,60`).
 
-**REST: internal** (open question 65)
+**REST: internal** (question 65, closed)
 - `/internal/**` requires a client-credentials token with audience `oms-internal`. order-service sends one to `order-quote`.
 
 **Gateway** (ADR 0009)
@@ -602,7 +602,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **auth-service, step 7c** (new repo, `new-service` steps; port 8088, management 9088; ADR 0009)
 - Built: sign-in, refresh, sign-out, sign-up, sign out everywhere and change password. The detail of each: auth-service `CLAUDE.md`.
-- Hexagonal, oms-core 1.3.0, no database (oms-core's JPA starter excluded as a dependency; a startup test proves no DataSource starts). Internal chain ENFORCE with `oms.security.service-audience: oms-auth-internal` plus an authorization rule of its own for `azp` = `oms-gateway` (403 for another client; oms-core's role paths are `/v1` only; an oms-core validator is open question 79).
+- Hexagonal, oms-core 1.3.0, no database (oms-core's JPA starter excluded as a dependency; a startup test proves no DataSource starts). Internal chain ENFORCE with `oms.security.service-audience: oms-auth-internal` plus an authorization rule of its own for `azp` = `oms-gateway` (403 for another client; oms-core's role paths are `/v1` only; question 79, closed: each service keeps its own rule).
 - Domain: `Handle` (BR-USR-08; reserves `service-account-`), `Password` (redacted), `TokenGrant`. Application: `PasswordChange` (the two 200 outcomes only), `SignIn`, `RefreshSession`, `SignOut`, `SignUp`, `ChangePassword`, `SignOutEverywhere`; port `IdentityProvider`; deadlines sign-in 5 s, refresh 4 s, sign-out 3 s, sign-out everywhere 4 s, sign-up 6 s, password 12 s; each Keycloak call bounded by the budget left. Infrastructure: the Keycloak adapter (the JDK `HttpClient`, each call cut at the request's deadline; four breakers, `keycloak-token` for the grant, refresh and logout, `keycloak-admin` for the admin token only, `keycloak-sign-up` for the create and `keycloak-account` for the account actions, the last two never read by sign-in; the admin token fetched by a scheduler, never on a request), `@Hidden` internal controllers, the request guard (JSON only, 4 KB, before `FormContentFilter`), the per-(handle, IP) counter (its own Redis prefix `oms:auth:signin:` + an HMAC of handle and address; its ACL user outside local in open question 75; IPv6 keyed by /64; Lua `INCR` with its expiry, counted before the Keycloak call, deleted on success, failing open with a WARN), the error mapping, the timing floor, the audit logger.
 - Display name: the user's handle (no names are collected), returned with the tokens and kept in the gateway session.
 - Sign-in order (Q7 confirmed: after the password is sent, every failure is the same 401; no staff pre-check before the grant, dropped because the probe showed `oms-auth-admin` cannot search users under the 7b permission): parse; 503 up front while a breaker is open or no admin token is held; the counter (429); the grant (a failure before the password is sent → 503, the attempt given back); the account read, cut at the timing floor minus 0.1 s; a refused session ended after the answer, outside every breaker. The detail: auth-service `CLAUDE.md`, *Sign-in*.
@@ -687,7 +687,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - management port 9068;
   - OpenAPI bearer scheme.
   - **Decided 2026-12-13:** Q4 an OWNER listing a store id its merchant does not have → 200 empty (no stores table in order-service; the query is merchant-scoped); Q5 a tagless counter `order.access.denied` for guard refusals; Q6 a staff decision requires a non-null user in code (`AcceptOrderService`, `RejectOrderService`, `OrderDecisionTransactions.reject`) while the CHECK stays lenient for rolling deploys. Not decided by a rule and stated instead: the guard ignores the merchant's status (order-service has none; Q35).
-- **PR C** (open question 65): a client-credentials interceptor on the `order-quote` client's clone only (`StoresOrderQuoteClient.java:65`).
+- **PR C** (question 65, closed; built as `ServiceTokenClient`): a client-credentials interceptor on the `order-quote` client's clone only (`StoresOrderQuoteClient.java:65`).
   - The token is cached until 30 s before it expires.
   - A fetch has a 2 s timeout inside the quote budget and runs outside any transaction.
 
@@ -702,7 +702,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - after oms-web PR 2, the old adjust and stock-movements paths are removed; an adjust without a key is refused inside the use case too;
   - the idempotency key on the new adjust (BR-INV-12; it closed open question 84) shipped before it, in a PR of its own (`feature/stock-adjust-idempotency`, **done**);
   - **a go-live gate:** it had to ship before D1 (PlaceCheckout on) and before any shared deployment.
-- **Step 14** (not started): internal `enforce`, after order-service PR C sends its token.
+- **Step 14** (built 2026-12-24): internal `enforce` in stores-service and inventory-service, each naming the clients it accepts (`app.security.internal-clients`), after order-service PR C sends its token.
 
 **oms-web**
 - **PR 1**, three parts, each a branch from `develop`; stores-service PR B waits for all three.
@@ -802,7 +802,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 11. inventory-service PR B. Only after PR A's consumer has caught up: lag 0 and no record of group `inventory-merchant-member-changed` in `MerchantMemberChanged.DLT`, and its ACTIVE rows equal the ACTIVE members of stores-service by member id and version (offsets can be committed without rows). **Done.**
 12. oms-web PR 2. **Done.**
 13. inventory-service PR C, required before D1 and before any shared deployment. It runs only next to an oms-web that has PR 2. **Done.**
-14. Open question 65: each caller sends a client token first, then each callee switches internal to `enforce`.
+14. Question 65 (closed): each caller sends a client token first, then each callee switches internal to `enforce`.
 
 Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN when not `enforce`, plus a config test), and `app.kafka.merchant-members.enabled`.
 
@@ -840,7 +840,7 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 
 **Done in step 1:** `business-rules.md` (BR-MER-06..10, BR-USR-03/06/07, the BR-ORD-06/08 notes, the decided rows), ADR 0008,
 the schema, the planned `integration.md` row, `vision.md`, ADR 0007's D1 gate, ADR 0003, the two skill lines below and
-open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
+open questions 33, 34, 58, 65 (closed by step 14), 72 (closed by order PR B) and 75.
 
 **Other workspace docs**
 - New flow: `flows/store-staff-access.md`.
@@ -869,7 +869,7 @@ open questions 33, 34, 58, 65, 72 (closed by order PR B) and 75.
 - `open-questions.md`:
   - 72: deleted with order PR B (closed), and `integration.md`'s order-service REST section rewritten in the same PR;
   - rewrite 31, 6 and 57;
-  - 52: deleted with inventory PR C (closed); delete 65 when its step ships.
+  - 52: deleted with inventory PR C (closed); 65: deleted with step 14 (closed).
 
 **Service repos**
 - Each service's `CLAUDE.md`.

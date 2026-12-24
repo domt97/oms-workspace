@@ -1,7 +1,7 @@
 # ADR 0008 — Store staff identity and access: OIDC through a gateway, membership owned by stores-service
 
-Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built up to rollout step 10 (below); the service credentials (step 11) are not built yet. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
-BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closes when built: 72, 65, 6, 52 (33 keeps its rate-limit and Q37 parts).
+Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built (rollout below). Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
+BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closed: 72, 65, 6, 52 (33 keeps its rate-limit and Q37 parts).
 
 ## Context
 No service authenticates anyone. The seller endpoints of stores-service, inventory-service and order-service trust the
@@ -64,7 +64,9 @@ rollout), a realm-roles converter and the MDC key `userId`. Spring Security stay
 services (ADR 0004).
 
 **Service-to-service.** `/internal/**` requires a client-credentials token with audience `oms-internal`; order-service
-sends one to stores-service's order-quote.
+sends one to stores-service's order-quote. Each callee also
+names the clients it accepts (the token's `azp`; 403 for another one), with a rule of its own per service rather than in
+oms-core: stores-service `order-service` and `ops`, inventory-service `ops`, auth-service `oms-gateway` (2026-12-24).
 
 **Unchanged.** Store detail, product search and product detail, and inventory's product availability stay anonymous
 until the public catalog has its own rules (BR-USR-05). The store-access check does not look at merchant status:

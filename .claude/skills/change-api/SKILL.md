@@ -10,7 +10,9 @@ Rules: `sa-api-design`, `sa-multitenancy-security`; tests: `sa-testing-strategy`
    whether a repeated write is safe. Every lookup is scoped by merchant (system rule 4): another merchant's id gives 404
    and writes nothing.
 2. **Who calls it.** Look the endpoint up in `architecture/integration.md`, including *Front-end consumers*, and grep the
-   web adapters in `repos/oms-web/src/adapters/http/`. Ask `web-expert` what the web needs to change.
+   web adapters in `repos/oms-web/src/adapters/http/`. Ask `web-expert` what the web needs to change. A new caller of an
+   `/internal` path needs its own Keycloak client (audience `oms-internal`) and a line in the called service's
+   `app.security.internal-clients`, deployed first: without it every call is a 403.
 3. **Breaking or not.** A changed path, auth, paging cap or a removed or retyped response field is **BREAKING** for every
    caller found in step 2. Then do it in three steps: add the new form, move the callers, remove the old form — each its own PR.
 4. **Implement** with `/ship <service> …`; a web change follows the same steps by hand in `repos/oms-web` (`npm run check`).
