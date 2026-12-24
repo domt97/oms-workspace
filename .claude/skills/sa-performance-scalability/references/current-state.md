@@ -31,10 +31,10 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Kafka**
 - `ProductCreatedConsumer` uses the default listener concurrency of 1. Throughput is bounded by the number of partitions × consumer instances.
-- The stock command listeners (inventory-service) set `max.poll.records=5` and take their concurrency from `app.kafka.stock-commands.concurrency` (default 1). Two rules to reuse: (1) bound one poll below `max.poll.interval.ms` — records × (pool wait + transaction timeout) + the longest backoff, here 5 × 31 s + 60 s = 215 s < 300 s; the pool's connection wait counts **per record** and lies outside the transaction timeout; (2) every listener thread can hold a connection: `3 × concurrency + 3` (catalog listeners, expiry) must stay within the Hikari pool (10), which also serves REST. With concurrency 1 a record being retried delays the other partitions of its topic on that instance.
+- The stock command listeners (inventory-service) set `max.poll.records=5` and take their concurrency from `app.kafka.stock-commands.concurrency` (default 1). Two rules to reuse: (1) bound one poll below `max.poll.interval.ms` — records × (pool wait + transaction timeout) + the longest backoff, here 5 × 31 s + 60 s = 215 s < 300 s; the pool's connection wait counts **per record** and lies outside the transaction timeout; (2) every listener thread can hold a connection: `3 × concurrency + 4` (catalog listeners, members listener, expiry) must stay below the Hikari pool (10), which also serves REST and the health check. With concurrency 1 a record being retried delays the other partitions of its topic on that instance.
 
 ## Known gaps
 - Unbounded `pageSize` on product search; unpaged stock-movement listing.
 - Excel import is synchronous (bounded, but long at the limits): move to async (202 + job) if 503s or slow imports show up.
 - Expiry throughput and lack of instance cooperation (open question 22).
-- inventory-service has no Micrometer/Actuator, so no metrics; stores-service has Spring Boot's standard ones and its refusal counters, on the management port (see `sa-resilience-observability`).
+- inventory-service has Spring Boot's standard metrics and those of its membership copy, none for stock; stores-service has the standard ones and its refusal counters; both on the management port (see `sa-resilience-observability`).

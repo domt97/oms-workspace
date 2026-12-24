@@ -6,7 +6,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 **Failure handling**
-- **Kafka** (`ProductCreatedConsumer`, `ProductUpdatedConsumer`, and the stock command consumers `ReserveStockConsumer` / `ConfirmStockReservationConsumer` / `ReleaseStockReservationConsumer`): `KafkaErrorHandlingConfig` sends contract errors to `<topic>.DLT` at once, retries database connection failures without limit and other failures 6 times before the DLT. DLT records keep their headers (incl. `correlationContext`); there is no alerting or replay tool (open questions 17, 40). The consumers are idempotent (catalog: version gate; stock commands: order header), so retries are safe. A stock command's timeouts get the bounded retries (a cancelled statement, SQLState 57014, is excluded from the connection failures); a command in a DLT gets no reply.
+- **Kafka** (`ProductCreatedConsumer`, `ProductUpdatedConsumer`, and the stock command consumers `ReserveStockConsumer` / `ConfirmStockReservationConsumer` / `ReleaseStockReservationConsumer`): `KafkaErrorHandlingConfig` sends contract errors to `<topic>.DLT` at once, retries database connection failures without limit and other failures 6 times before the DLT. DLT records keep their headers (incl. `correlationContext`); there is no alerting or replay tool (open questions 17, 40). The consumers are idempotent (catalog: version gate; stock commands: order header), so retries are safe. One exception: a timeout or deadlock on `MerchantMemberChanged` is retried without limit (as in order-service), because a dead-lettered removal leaves access open. A stock command's timeouts get the bounded retries (a cancelled statement, SQLState 57014, is excluded from the connection failures); a command in a DLT gets no reply.
 - **SQS** (`SqsReservationExpireConsumer`):
   - acknowledges on success; a throw makes the message reappear after the 90 s visibility timeout (listener and Terraform);
   - there is no DLQ or redrive policy (open question 18);
@@ -20,7 +20,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 **Observability**
 - **auth-service**: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), four circuit breakers (sign-in reads only its two; sign-up has its own, sign out everywhere and the password reset share one), Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
 - **stores-service**: Actuator (health, metrics) on the management port 9048; counters for refused calls and busy members (`store.security.denied`, `store.access.denied`, `store.member.busy`) and the signing-key gauge; no business or latency alerts, no liveness or readiness groups.
-- **No Spring Boot Actuator and no Micrometer** in inventory-service (`build.gradle`): no health endpoint and no metrics. No service has tracing.
+- **inventory-service**: Actuator (health, metrics) on the management port 9058; counters for the membership copy only (`inventory.access.projection.*`), none for stock; no liveness or readiness groups. No service has tracing.
 - Logging:
   - plain-text Logback defaults;
   - `oms-core` `RequestResponseLoggingFilter` logs each request and response line (method, URI, status, duration, headers redacted);

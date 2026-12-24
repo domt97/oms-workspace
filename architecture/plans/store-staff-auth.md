@@ -546,7 +546,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **Metrics:** `order.security.denied{reason}` (from the `OmsSecurity` denial listener); `security.jwks.fetch.failures` (from `OmsSecurity#keyFetchFailures()`, failed key fetches since the last success) and `security.jwks.age` (`OmsSecurity#keysAge()`, information only: it also grows on an idle instance); `order.access.projection.applied`, `.skipped` and `.failed{kind}` (inventory-service: its own prefix); consumer lag; gateway sign-in and refresh failures.
 
-**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; `order.access.projection.failed` rising for 5 min; `security.jwks.fetch.failures` > 0 for 5 min; any denial with reason `KEYS_UNAVAILABLE`; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
+**Alerts** (no alert backend yet, open question 70): member consumer lag > 60 s; `order.access.projection.failed` or `inventory.access.projection.failed` rising for 5 min; `security.jwks.fetch.failures` > 0 for 5 min; any denial with reason `KEYS_UNAVAILABLE`; any record in `MerchantMemberChanged.DLT`; a spike in 401s; gateway refresh failures.
 
 ### 10. Implementation plan per repo (domain → application → infrastructure → tests)
 
@@ -692,7 +692,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - A fetch has a 2 s timeout inside the quote budget and runs outside any transaction.
 
 **inventory-service**
-- **PR A:** the projection and the actor column; the pool comments.
+- **PR A** (`feature/store-access-projection`, **done**): the projection (table `merchant_member_access`) and the actor column; the pool comments; Actuator (health, metrics) on the management port 9058, moved here from later work because a copy that stops updating must be visible. PR B adds Spring Security and must then permit health and metrics on that port only, as stores-service does; it also adds the access query and writes `actor_user_id`.
 - **PR B:**
   - scoped controllers and use cases (`findByIdAndMerchantIdAndStoreId`);
   - `GET /v1/inventory/inventories/{id}` removed: a removal, BREAKING under sa-api-design rule 8 and covered by U7, with no caller (`architecture/generated/oms-web.md:9-11`); fix the Seller Centre row of `integration.md` → *Front-end consumers* in the same PR;
@@ -797,8 +797,8 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 7. Staff sign-in (ADR 0009): 7a the workspace docs; 7b development (the realm); 7c auth-service; 7d: the 7d workspace docs; development `feat/gateway-realm` (then a `keycloak_data` reset and the smoke checks); the auth-service test PR (K4 green before gateway PR 2a) and its bulkhead PR; the oms-gateway skeleton (the user pushes it), PR 1, PR 2a, PR 2b. oms-web PR 1 (step 8) may start coding once the 7d docs fix the contract and merges after gateway PR 2b and the Vite smoke; it uses `redirect: 'manual'`, reads `code` and `Retry-After`, sends the CSRF header from `client.ts` only (never on the S3 upload) and tells a 503 on import by its code.
 8. oms-web PR 1: 1a sign-in, sign-up, change password, the member's merchants and stores (**done**); 1b orders (**done**); 1c invitations and members (**done**).
 9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c). **Done.**
-10. inventory-service PR A.
-11. inventory-service PR B.
+10. inventory-service PR A. **Done.**
+11. inventory-service PR B. Only after PR A's consumer has caught up: lag 0 and no record of group `inventory-merchant-member-changed` in `MerchantMemberChanged.DLT`.
 12. oms-web PR 2.
 13. inventory-service PR C, required before D1 and before any shared deployment.
 14. Open question 65: each caller sends a client token first, then each callee switches internal to `enforce`.
