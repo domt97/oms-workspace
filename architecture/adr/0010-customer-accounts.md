@@ -1,6 +1,6 @@
 # ADR 0010 — Customer accounts: the staff login, plus a profile in customer-service
 
-Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Nothing is built yet (*Rollout*).
+Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Built: steps 1 and 2 of the *Rollout*.
 Builds on ADR 0008 (identity) and ADR 0009 (sign-in through oms-gateway and auth-service), and extends the go-live gate
 D1 of ADR 0007. Rules: BR-USR-02, 07, 08, 10, 14..18, BR-MER-11, BR-ORD-15. Flow: `flows/customer-accounts.md`.
 
@@ -46,22 +46,34 @@ consumed on the merchant side, links a user id to an order, cart, checkout or pr
 ids. A later feature that needs more, such as a merchant's customer list, asks the product owner.
 
 **The merchant limit** (BR-MER-11) is a counter row per user in stores-service. Existing merchants count: each one for the
-user of its earliest member row (member rows are never deleted). For a merchant registered before sign-in was required (local data only) that is the
-OWNER the admin assigned, who so loses a place: accepted. A registration that fails, for example on a taken code,
-uses no place.
+user of its earliest member row (member rows are never deleted), if that row was created together with the merchant (within
+a minute): a registration writes both in one transaction, while an OWNER the platform admin assigned later registered
+nothing. A registration that fails, for example on a taken code, uses no place.
 
 **`Store.ownerId` goes** (open question 31), because with this `CustomerId` it would link a store to a customer:
 stores-service ignores a sent value and returns null, the stored values are cleared, and a later release drops the column.
+
+**Personal data stays out of customer-service's logs.** oms-core 1.3.1 logs a failed `@Valid` without the typed values.
+It does not cover five other ways, which customer-service closes itself:
+- An exception message never holds a typed value: other refusals still log it, with a stack trace (open question 47).
+- Name and phone travel only in a JSON body: the request log prints query and form parameters, these two unredacted.
+- `HandlerMethod` and `ExceptionHandlerExceptionResolver` stay at INFO, also when Spring is at DEBUG, where they print the
+  body's values.
+- Every request, command, result and response object with the name or phone redacts `toString`: Spring MVC prints them at
+  DEBUG, also when the save succeeds.
+- Every database connection, Flyway's included, sets `logServerErrorDetail=false`: a constraint error otherwise quotes the
+  whole row.
 
 **No events yet.** The first consumer (cart-service, on a deleted profile) brings the first event.
 
 ## Rollout
 Each step can be deployed alone.
 1. oms-workspace: this ADR, the rules, the contracts.
-2. oms-core: a refused request logs field names, not the rejected values.
+2. oms-core 1.3.1: a failed `@Valid` logs field and rule, not the rejected values. Each service gets it with its next
+   `coreVersion` bump.
 3. stores-service: the merchant limit, then `Store.ownerId`.
 4. development: the database `customer`.
-5. customer-service, not reachable from outside, on an oms-core with step 2 (a name or phone must never reach a log);
+5. customer-service, not reachable from outside, on oms-core 1.3.1 or later;
    then its row, facts and expert agent in oms-workspace.
 6. oms-gateway: the route `/v1/customer/**`, the sign-up limit, and a refused sign-up that states the handle rule (the
    Seller Centre's form still allows digits only until step 8).
