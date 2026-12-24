@@ -7,7 +7,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## OMS today (verified in code)
 **Paths**
 - stores-service: `/v1/store/merchants/{merchantId}/stores/{storeId}/...` (controllers under `infrastructure/rest/api`, class-level `@RequestMapping("/v1/store")`). Internal: `/internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (`OrderQuoteInternalController` under `infrastructure/rest/internal`, `@Hidden`; a read sent as `POST` because of the SKU list).
-- inventory-service public: `/v1/inventory/inventories/...`, **without `merchantId`** (open question 6). Internal: `/internal/v1/inventory/inventories` (`InventoryInternalController`, `@Hidden`).
+- inventory-service: seller paths under `/v1/inventory/merchants/{merchantId}/stores/{storeId}/...` (`StoreInventoryController`); two deprecated seller paths and the anonymous storefront read under `/v1/inventory/inventories/...`, without a merchant (open question 6). Internal: `/internal/v1/inventory/inventories` (`InventoryInternalController`, `@Hidden`).
 - Prefix convention: `/v<major>/<service>/...` for public APIs and `/internal/v<major>/<service>/...` for service-to-service calls. `architecture/generated/<service>.md` lists every endpoint with its visibility.
 
 **Validation and errors**
@@ -36,8 +36,8 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Service-to-service: `InventoryServiceClient` and `PromotionServiceClient` are ports without adapters. No HTTP client adapter exists yet (`RestClient` from spring-web is on the classpath; oms-core 1.2.0 adds `X-Request-Id` to it).
 
 ## Known gaps
-- inventory public API has no merchant in the path (open question 6); reads are by id only.
+- inventory's storefront read by product has no merchant in the path (open question 6).
 - Import request not validated; invalid `sortBy`/`direction` → 500 outside product search; no max page size on product search.
-- No idempotency key on stock adjustment.
+- No idempotency key on stock adjustment (open question 84).
 - No HTTP client adapters, timeouts or retry policy defined for service-to-service calls.
 - No service sets an `ErrorResponse` `code` yet (oms-core 1.2.0: `BusinessException.withCode`, `GlobalExceptionHandler.errorResponse(...)` for a service's own status): stores-service update-product's two kinds of 409 still differ only by message, and oms-web re-reads the product to tell them apart.

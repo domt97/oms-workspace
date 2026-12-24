@@ -226,8 +226,8 @@ inventory-service:
 | new `GET …/products/{p}/inventories` | OWNER, MANAGER, STAFF of s |
 | new `GET …/inventories/{id}/stock-movements` | OWNER, MANAGER, STAFF of s |
 | new `POST …/inventories/{id}/stock-adjustments` | OWNER, MANAGER of s (U2) |
-| old `POST /v1/inventory/inventories/{id}` (adjust) | anonymous until PR C, then removed |
-| old `GET …/stock-movements/{id}` | anonymous until PR C, then removed |
+| old `POST /v1/inventory/inventories/{id}` (adjust) | as the new adjust since PR B; removed in PR C |
+| old `GET …/stock-movements/{id}` | as the new movements path since PR B; removed in PR C |
 | old `GET …/products/{p}` | anonymous (U8) |
 | old `GET …/inventories/{id}` | removed in PR B (no caller) |
 | `POST /internal/v1/inventory/inventories` | `oms-internal` service token (step 14) |
@@ -239,7 +239,7 @@ inventory-service:
   - `POST …/inventories/{id}/stock-adjustments` (no merchant or store in the body);
   - `GET …/inventories/{id}/stock-movements` (paged).
 - Old paths:
-  - The old adjust `POST /v1/inventory/inventories/{inventoryId}` (`InventoryController.java:53`) and `GET /v1/inventory/inventories/stock-movements/{inventoryId}` (`StockMovementController.java:29,44`) stay anonymous until oms-web PR 2 has moved. They are removed in PR C.
+  - The old adjust `POST /v1/inventory/inventories/{inventoryId}` (`InventoryController.java:53`) and `GET /v1/inventory/inventories/stock-movements/{inventoryId}` (`StockMovementController.java:29,44`) stay until oms-web PR 2 has moved, and are removed in PR C. **Decided 2026-12-24:** they need a token and the membership from PR B on, instead of staying anonymous until PR C. oms-web, their only caller, already reaches them through the gateway with the member's token, so it keeps working; left anonymous, any signed-in user with an inventory's id could change another merchant's stock through the gateway.
   - `GET /v1/inventory/inventories/{inventoryId}` (`InventoryController.java:71`) has no caller (`architecture/generated/oms-web.md:9-11`) and is removed in PR B. Kept with a token, it would still let any signed-in user read any row.
   - `GET /v1/inventory/inventories/products/{productId}` (`:84`) stays anonymous for the storefront (U8).
 - Doc drift: the Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}` as an oms-web call; oms-web never calls it (`inventoryService.ts:43,51,60`).
@@ -693,13 +693,14 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 
 **inventory-service**
 - **PR A** (`feature/store-access-projection`, **done**): the projection (table `merchant_member_access`) and the actor column; the pool comments; Actuator (health, metrics) on the management port 9058, moved here from later work because a copy that stops updating must be visible. PR B adds Spring Security and must then permit health and metrics on that port only, as stores-service does; it also adds the access query and writes `actor_user_id`.
-- **PR B:**
-  - scoped controllers and use cases (`findByIdAndMerchantIdAndStoreId`);
+- **PR B** (`feature/scoped-seller-access`, **done**). How it works: inventory-service `CLAUDE.md` → *Who may do what*.
+  - scoped controllers and use cases (`findByIdAndMerchantIdAndStoreId`), `StockAccessGuard`, the actor on a manual adjust; movement pages ordered by time (V8), because the ids do not follow it;
   - `GET /v1/inventory/inventories/{id}` removed: a removal, BREAKING under sa-api-design rule 8 and covered by U7, with no caller (`architecture/generated/oms-web.md:9-11`); fix the Seller Centre row of `integration.md` → *Front-end consumers* in the same PR;
-  - v1 `enforce`, with exactly these anonymous paths: `POST /v1/inventory/inventories/*` (old adjust), `GET /v1/inventory/inventories/stock-movements/*`, `GET /v1/inventory/inventories/products/*`;
+  - v1 `enforce`, with exactly one anonymous path: `GET /v1/inventory/inventories/products/*`. The two old seller paths need a token and the membership (§3, decided 2026-12-24);
   - internal stays `open`.
 - **PR C:**
-  - after oms-web PR 2, remove the old adjust and stock-movements paths and their list entries;
+  - after oms-web PR 2, remove the old adjust and stock-movements paths;
+  - an idempotency key on the adjust (open question 84) ships before it, in a PR of its own;
   - then internal `enforce` at step 14, after order-service PR C sends its token;
   - **a go-live gate:** PR C must ship before D1 (PlaceCheckout on) and before any shared deployment.
 
@@ -707,7 +708,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 - **PR 1**, three parts, each a branch from `develop`; stores-service PR B waits for all three.
   - **1a** (`feature/staff-sign-in`): **built.** How it works: oms-web `docs/architecture.md` §6.1.
   - **1b** (`feature/store-orders`): **built.** How it works: oms-web `docs/architecture.md` §6.2. Decided 2026-12-23: an open orders page keeps checking in a hidden tab, so it stays signed in for up to the realm's 10 h (`ssoSessionMaxLifespan`) instead of 30 idle minutes.
-  - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: stores-service refuses it (PR B); for stock the server does not until inventory-service PR B.
+  - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: stores-service refuses it (PR B); for stock, inventory-service does (PR B).
 - **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths.
 
 ### 11. Test strategy
@@ -798,7 +799,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 8. oms-web PR 1: 1a sign-in, sign-up, change password, the member's merchants and stores (**done**); 1b orders (**done**); 1c invitations and members (**done**).
 9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c). **Done.**
 10. inventory-service PR A. **Done.**
-11. inventory-service PR B. Only after PR A's consumer has caught up: lag 0 and no record of group `inventory-merchant-member-changed` in `MerchantMemberChanged.DLT`.
+11. inventory-service PR B. Only after PR A's consumer has caught up: lag 0 and no record of group `inventory-merchant-member-changed` in `MerchantMemberChanged.DLT`, and its ACTIVE rows equal the ACTIVE members of stores-service by member id and version (offsets can be committed without rows). **Done.**
 12. oms-web PR 2.
 13. inventory-service PR C, required before D1 and before any shared deployment.
 14. Open question 65: each caller sends a client token first, then each callee switches internal to `enforce`.
@@ -814,7 +815,6 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 - The password grant (ADR 0009) is removed in OAuth 2.1; Keycloak 26 supports it, and each Keycloak upgrade must be checked for it.
 - The password passes through the gateway and auth-service: their log tests are release blockers.
 - An IdP outage rejects waiting orders (U9) and, after D1, checkouts.
-- The old inventory adjust stays open until inventory PR C.
 - Merchants registered anonymously before stores PR B have no OWNER (local data).
 - `coreVersion` jumps: inventory 1.0.0 → 1.3.0 and stores 1.1.0 → 1.3.0 (`gradle.properties:3`).
 
@@ -824,13 +824,13 @@ Flags: `oms.security.v1-mode` and `oms.security.internal-mode` (startup WARN whe
 - **31:** drop `ownerId`.
 - **33:** rewritten in step 1; the per-user registration limit stays open there.
 - **57:** rewrite "auth does not exist yet"; upload URLs now need a MANAGER or OWNER.
-- **52:** closed by inventory PR C (the new movements path is paged, and the old one is removed).
+- **52:** the new movements path is paged (PR B); closed when inventory PR C removes the old one.
 - **65:** closed by step 14.
-- **6:** closed by inventory PR C.
+- **6:** narrowed by inventory PR B to the storefront read; the rest is question 34.
 - **17 and 70:** the alerts in §9.
 - **32 and 35:** unchanged.
 
-**New open questions:** 75 (step 1; extended for ADR 0009), 77 (forgot password) and 78 (log backend with retention), both 2026-12-15.
+**New open questions:** 75 (step 1; extended for ADR 0009), 77 (forgot password) and 78 (log backend with retention), both 2026-12-15; 84 (idempotent stock adjust), 2026-12-24.
 
 **Doc drift found:**
 - The Seller Centre row of `integration.md` → *Front-end consumers* lists `GET {inventoryId}`, which oms-web never calls.

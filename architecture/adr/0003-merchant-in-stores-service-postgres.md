@@ -23,7 +23,7 @@ carry members/roles, commission and payouts. The DynamoDB design had these probl
   immediately (BR-MER-04..06).
 - Creating a store takes the merchant from the path (`/v1/store/merchants/{merchantId}/stores`), no longer from the body.
 - inventory-service does not look merchants up. It stores the `merchant_id` received with `ProductCreated`, and
-  `Inventory.validateMerchantAndStore` checks requests against it.
+  its queries filter by it (since 2026-12-24, before that `Inventory.validateMerchantAndStore` compared it with the request).
 - DynamoDB is removed from `oms-core` and both services. LocalStack in `development` still starts DynamoDB
   (`SERVICES=s3,dynamodb,sqs,events`, kept on purpose for local experiments); no service uses it.
 - Local migration: stores `V1` was edited in place (no production data). Local databases are recreated: delete the

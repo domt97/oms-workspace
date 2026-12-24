@@ -6,15 +6,15 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 - PostgreSQL 16, one database + schema per service (`store`, `inventory`). Spring Data JPA / Hibernate 6.4, Flyway.
-- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V14`, inventory-service `V7`.
-- `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) only `stores` does and child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1).
-- Inventory constraints (`inventory-service/.../db/migration/V1`..`V7`):
+- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V14`, inventory-service `V8`.
+- `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) `stores` and the member and invitation tables (V12, V13) do, and the catalog's and store's child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1).
+- Inventory constraints (`inventory-service/.../db/migration/V1`..`V8`):
   - `inventories`: `UNIQUE (store_id, sku)` (`uk_inventory_store_sku`), indexes on store, sku, (store, product).
   - `stock_reservations`: indexes on `inventory_id`, `status`, plus partial `idx_stock_reservation_expiry (expires_at, id) WHERE status = 'RESERVED'` (V2, serves the expiry keyset query — keep `status = 'RESERVED'` a SQL literal there, a bound parameter stops the planner using a partial index under generic plans); `UNIQUE (order_id, order_item_id)` (`uk_stock_reservation_order_item`, V4, one reservation per order line, BR-INV-07; it serves lookups by order and replaced V1's plain `order_id` index).
   - `stock_reservation_orders` (V4): one header per order (`order_id` PK, merchant, store, status, `restock`, JSONB `rejection`) with CHECKs tying `rejection` to REJECTED and `restock` to REJECTED/CANCELLED; written only by native SQL (`INSERT … ON CONFLICT DO NOTHING`, `SELECT … FOR UPDATE` scoped by merchant/store, guarded `UPDATE … AND status = :expected`). Postgres checks the CHECKs on the proposed row **before** `ON CONFLICT`, so an invalid row fails even when the header exists (the domain record enforces them).
   - `outbox_events` (V5): PK `id` = eventId, `merchant_id`, JSONB `payload` and `correlation_context`; rows inserted (JDBC batch) and deleted in the same transaction, so the table is always empty; no index beyond the PK.
   - `merchant_member_access` (V6, copy of stores-service's memberships): PK `member_id`, `UNIQUE (user_id, merchant_id)`, `store_ids UUID[]` (at most 100), CHECKs on role, version and the role/stores shape; written by one version-guarded upsert, rows never deleted.
-  - `stock_movements.actor_user_id` (V7): nullable, not written yet.
+  - `stock_movements.actor_user_id` (V7): nullable; the member who adjusted by hand. Index `(inventory_id, created_at, id)` (V8) serves the movement page: order by time, never by id, because a sequence with `CACHE` gives each connection its own block and ids do not follow time.
   - `stock_movements`: append-only audit, sequence with cache; `reservation_id` (V4, not mapped in JPA) with the partial unique index `uk_stock_movement_reservation_type (reservation_id, type) WHERE reservation_id IS NOT NULL`, written by a set-based `INSERT … SELECT … ON CONFLICT (reservation_id, type) WHERE reservation_id IS NOT NULL DO NOTHING`.
 - Stock quantities change only through **native conditional UPDATEs** in `SpringDataInventoryRepository` (`reserve`, `confirm`, `release`, `stockIn`, `stockOut`), each guarded by a `WHERE` (e.g. `(quantity - reserved_quantity) >= :quantity`) and checked via the returned row count.
 - Reservation status changes use a **native guarded UPDATE per row** (`SpringDataStockReservationRepository.transitionStatus`: `WHERE id = :id AND status = :from`), called by `markConfirmed` / `markExpired` / `markReleased` / `markReturned` (`@Transactional(MANDATORY)`); the row count says who won. It bypasses the persistence context — entities loaded earlier in the same transaction keep the old status. No `@Version` on any entity.
@@ -24,4 +24,4 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## Known gaps
 - No `@Version` / optimistic locking anywhere (state is guarded with conditional UPDATEs instead).
-- No integration tests against a real database in stores-service.
+- stores-service's product, store and collection SQL (constraints, races, search filters) has no integration tests; its member tables do.
