@@ -74,8 +74,25 @@ placement already rejects a suspended merchant (BR-MER-05), and what a suspended
 question 32). BR-ORD-08 keeps no grace period: an IdP outage longer than the window rejects waiting orders, as after any outage.
 
 ## Rollout
-Each step ships only when the one before is merged. The per-step plan (role matrix, race and failure tables, files per
-repo): `architecture/plans/store-staff-auth.md`.
+Every step below is built. The working plan (role matrix, race and failure tables, files per repo) was deleted when the
+last step shipped; code comments and the repos' `CLAUDE.md` that cite "the master plan", "plan 7d" or a label mean its
+[last version](https://github.com/domt97/oms-workspace/blob/c476fb9/architecture/plans/store-staff-auth.md).
+The plan numbered its steps 1–14: its 10–13 are step 10 here, its 14 is step 11.
+The current flow: `architecture/flows/store-staff-access.md`. Where the labels live now:
+
+| Label | Subject | Recorded in |
+|---|---|---|
+| U1 (a–j), U11 | who joins, who handles whom, members without stores | BR-MER-06, BR-MER-07, BR-MER-08, BR-MER-09 |
+| U2, U14, U15 | what each role may do; who sees the member and invitation lists | BR-USR-06 |
+| U3, U12, U13 | limits; an invitation is checked again when it is accepted; the code is a bearer code | BR-MER-10, BR-MER-07 |
+| U4, U5, U7, U9 | Keycloak; revocation lag; status codes changed in place; no grace for an IdP outage | this ADR |
+| U6 | the user id in logs and on order decisions | BR-USR-07 |
+| U8 | the storefront's anonymous reads stay | this ADR (*Unchanged*), open question 34 |
+| U10 | an OWNER transfer removes the old OWNER | BR-MER-08 |
+| T1–T9 | the technical decisions (T2 replaced and T9 amended by ADR 0009) | this ADR, ADR 0009 |
+| M5, C-L…, D-A…, D-B…, and Q1–Q7 of the member work | member locks, edits and invitations in stores-service | stores-service `CLAUDE.md` (*Members and access*, *Pitfalls*) |
+| R1–R25 | the refinements of oms-gateway | its code and `CLAUDE.md`; the list itself only in the last version of the plan |
+
 1. Workspace: this ADR, the event contract and its planned row in `integration.md`, the business rules, the D1 gate in
    ADR 0007.
 2. development: Keycloak (realm export with the `oms-gateway`, `oms-admin`, `order-service` and `ops` clients) and the
@@ -102,4 +119,4 @@ repo): `architecture/plans/store-staff-auth.md`.
 - Every seller call adds a token check and one indexed lookup in the projection.
 - Local development needs Keycloak and Redis running.
 - During the rollout, inventory's old adjust and stock-movements endpoints stayed until oms-web had moved, from inventory's
-  access check on with the token and the membership like the new ones; they are gone since plan step 13. Merchants registered before step 9 have no OWNER until the platform admin assigns one (local data only).
+  access check on with the token and the membership like the new ones; they are gone since step 10. Merchants registered before step 9 have no OWNER until the platform admin assigns one (local data only).

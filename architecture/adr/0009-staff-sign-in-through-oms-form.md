@@ -1,8 +1,7 @@
 # ADR 0009 — Staff sign-in through an OMS form and auth-service
 
-Status: Accepted (2026-12-15). Built: 7a to 7d (auth-service and oms-gateway); the rest of the
-rollout is below. Partly supersedes ADR 0008's *Browser sessions*
-section (its sign-in, T2 in `plans/store-staff-auth.md`) and amends its T9. Everything else in ADR 0008 stands: Keycloak as the
+Status: Accepted (2026-12-15). Built (rollout below). Partly supersedes ADR 0008's *Browser sessions*
+section (its sign-in, T2 in the table of ADR 0008's *Rollout*) and amends its T9. Everything else in ADR 0008 stands: Keycloak as the
 identity provider, tokens carrying only the user, membership owned by stores-service and projected by event, the
 status codes. Rules: BR-USR-07..13, BR-MER-06, BR-MER-07, BR-MER-10.
 
