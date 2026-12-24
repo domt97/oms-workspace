@@ -8,15 +8,19 @@
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/inventory/inventories` | `InventoryInternalController#create` |
 | public | GET | `/v1/inventory/inventories/products/{productId}` | `InventoryController#getAllProductInventory` |
-| public | GET | `/v1/inventory/inventories/stock-movements/{inventoryId}` | `StockMovementController#getAllProductInventory` |
-| public | GET | `/v1/inventory/inventories/{inventoryId}` | `InventoryController#getInventory` |
+| public | GET | `/v1/inventory/inventories/stock-movements/{inventoryId}` | `StockMovementController#getStockMovements` |
 | public | POST | `/v1/inventory/inventories/{inventoryId}` | `InventoryController#adjustStock` |
+| public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}` | `StoreInventoryController#get` |
+| public | POST | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-adjustments` | `StoreInventoryController#adjust` |
+| public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-movements` | `StoreInventoryController#movements` |
+| public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/products/{productId}/inventories` | `StoreInventoryController#byProduct` |
 
 ## Consumed (listeners)
 
 | Transport | Topic / queue | Group | Class | Active |
 |---|---|---|---|---|
 | kafka | `ConfirmStockReservation` | inventory-confirm-stock-reservation | `ConfirmStockReservationConsumer` | yes |
+| kafka | `MerchantMemberChanged` | inventory-merchant-member-changed | `MerchantMemberChangedConsumer` | yes |
 | kafka | `ProductCreated` | product-consumer | `ProductCreatedConsumer` | yes |
 | kafka | `ProductUpdated` | inventory-product-updated | `ProductUpdatedConsumer` | yes |
 | kafka | `ReleaseStockReservation` | inventory-release-stock-reservation | `ReleaseStockReservationConsumer` | yes |
@@ -34,9 +38,10 @@
 
 Contract check: all 6 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V5__outbox_events.sql`)
+## Database tables (latest migration: `V9__stock_movements_idempotency_key.sql`)
 
 - `inventories` (created in V1__init_inventory_tables.sql)
+- `merchant_member_access` (created in V6__merchant_member_access.sql)
 - `outbox_events` (created in V5__outbox_events.sql)
 - `product_catalog_versions` (created in V3__product_catalog_versions_and_wider_sku.sql)
 - `stock_movements` (created in V1__init_inventory_tables.sql)
@@ -54,6 +59,7 @@ Contract check: all 6 events that `architecture/contracts/events/` attributes to
 ## Use cases (inbound ports)
 
 - `AdjustStockUseCase`
+- `ApplyMemberSnapshotUseCase`
 - `ConfirmStockReservationUseCase`
 - `CreateInventoryUseCase`
 - `ExpireStockReservationUseCase`

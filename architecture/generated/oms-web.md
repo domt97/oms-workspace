@@ -13,11 +13,23 @@
 | POST | `/auth/sign-out-everywhere` | oms-gateway | `AccountController#signOutEverywhere` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-up` | oms-gateway | `AccountController#signUp` | oms-web/src/adapters/http/auth/authService.ts |
 | GET | `/v1/inventory/inventories/products/{productId}` | inventory-service | `InventoryController#getAllProductInventory` | oms-web/src/adapters/http/inventory/inventoryService.ts |
-| GET | `/v1/inventory/inventories/stock-movements/{inventoryId}` | inventory-service | `StockMovementController#getAllProductInventory` | oms-web/src/adapters/http/inventory/inventoryService.ts |
-| POST | `/v1/inventory/inventories/{inventoryId}` | inventory-service | `InventoryController#adjustStock` | oms-web/src/adapters/http/inventory/inventoryService.ts |
+| POST | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-adjustments` | inventory-service | `StoreInventoryController#adjust` | oms-web/src/adapters/http/inventory/inventoryService.ts |
+| GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-movements` | inventory-service | `StoreInventoryController#movements` | oms-web/src/adapters/http/inventory/inventoryService.ts |
+| GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/products/{productId}/inventories` | inventory-service | `StoreInventoryController#byProduct` | oms-web/src/adapters/http/inventory/inventoryService.ts |
+| GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | order-service | `StoreOrderController#list` | oms-web/src/adapters/http/orders/ordersService.ts |
+| GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | order-service | `StoreOrderController#get` | oms-web/src/adapters/http/orders/ordersService.ts |
+| POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | order-service | `StoreOrderController#accept` | oms-web/src/adapters/http/orders/ordersService.ts |
+| POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/reject` | order-service | `StoreOrderController#reject` | oms-web/src/adapters/http/orders/ordersService.ts |
+| POST | `/v1/store/invitations/accept` | stores-service | `InvitationAcceptController#accept` | oms-web/src/adapters/http/stores/membersService.ts |
 | GET | `/v1/store/me/memberships` | stores-service | `MemberController#myMemberships` | oms-web/src/adapters/http/stores/storesService.ts |
 | POST | `/v1/store/merchants` | stores-service | `MerchantController#registerMerchant` | oms-web/src/adapters/http/stores/storesService.ts |
 | GET | `/v1/store/merchants/{merchantId}` | stores-service | `MerchantController#getMerchant` | oms-web/src/adapters/http/stores/storesService.ts |
+| GET | `/v1/store/merchants/{merchantId}/invitations` | stores-service | `InvitationController#list` | oms-web/src/adapters/http/stores/membersService.ts |
+| POST | `/v1/store/merchants/{merchantId}/invitations` | stores-service | `InvitationController#create` | oms-web/src/adapters/http/stores/membersService.ts |
+| POST | `/v1/store/merchants/{merchantId}/invitations/{invitationId}/revoke` | stores-service | `InvitationController#revoke` | oms-web/src/adapters/http/stores/membersService.ts |
+| GET | `/v1/store/merchants/{merchantId}/members` | stores-service | `MerchantMemberController#list` | oms-web/src/adapters/http/stores/membersService.ts |
+| PUT | `/v1/store/merchants/{merchantId}/members/{memberId}` | stores-service | `MerchantMemberController#edit` | oms-web/src/adapters/http/stores/membersService.ts |
+| POST | `/v1/store/merchants/{merchantId}/members/{memberId}/remove` | stores-service | `MerchantMemberController#remove` | oms-web/src/adapters/http/stores/membersService.ts |
 | GET | `/v1/store/merchants/{merchantId}/stores` | stores-service | `MemberController#memberStores` | oms-web/src/adapters/http/stores/storesService.ts |
 | POST | `/v1/store/merchants/{merchantId}/stores` | stores-service | `StoreController#createStore` | oms-web/src/adapters/http/stores/storesService.ts |
 | GET | `/v1/store/merchants/{merchantId}/stores/{storeId}` | stores-service | `StoreController#getStore` | oms-web/src/adapters/http/stores/storesService.ts |
@@ -40,7 +52,7 @@
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/products/{productId}` | stores-service | `StoreProductController#update` | oms-web/src/adapters/http/stores/storesService.ts |
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/reopen` | stores-service | `StoreController#reopenStore` | oms-web/src/adapters/http/stores/storesService.ts |
 
-Endpoint check: all 33 calls match an endpoint of a service (method and path shape).
+Endpoint check: all 45 calls match an endpoint of a service (method and path shape).
 
 ## Ports (`src/ports/index.ts`)
 
@@ -50,6 +62,8 @@ Endpoint check: all 33 calls match an endpoint of a service (method and path sha
 - `CategoryPort`
 - `CollectionPort`
 - `InventoryPort`
+- `InvitationPort`
+- `MemberPort`
 - `MembershipPort`
 - `MerchantPort`
 - `OrderPort`
@@ -58,4 +72,6 @@ Endpoint check: all 33 calls match an endpoint of a service (method and path sha
 - `SellerWorkspacePort`
 - `SessionPort`
 - `ShopDirectoryPort`
+- `ShopperStockPort`
+- `StoreOrderPort`
 - `StorePort`
