@@ -19,7 +19,7 @@ repo into `repos/` so Claude can reason about the whole system.
 | `auth-service` | `repos/auth-service` | Staff sign-in, sessions, sign-up, passwords via Keycloak, for oms-gateway only (ADR 0009); no DB. | 8088 |
 | `oms-gateway` | `repos/oms-gateway` | The only edge (ADR 0009). | 8078 |
 
-Not built: **promotion-service**.
+Not built: **customer-service** (ADR 0010), **cart-service**, **promotion-service**.
 
 ## Where to look
 
