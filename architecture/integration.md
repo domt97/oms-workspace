@@ -46,7 +46,7 @@ Stock commands and replies (ADR 0006, [flow](flows/order-stock-reservation.md)).
 
 ## REST — stores-service (`:8048`)
 
-Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` is open until step 14. Actuator is on the management port only (9048), never routed.
+Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` needs a service token (audience `oms-internal`) of the client `order-service` or `ops` (`app.security.internal-clients`; 401 without, 403 for another client). Actuator is on the management port only (9048), never routed.
 
 Who may use the seller endpoints (BR-USR-06; the caller is the token's user, checked against its membership on every call):
 
@@ -93,7 +93,7 @@ Same shape everywhere below: `/merchants/{merchantId}/stores/{storeId}` is writt
 
 | Method | Path | Visibility |
 |--------|------|------------|
-| POST | `/internal/v1/inventory/inventories` (create for a product's SKUs) | Internal only (`@Hidden`, blocked at gateway); kept for support. Rows it creates are **INACTIVE** (not orderable, BR-INV-08) until the catalog's next `ProductUpdated` sets their status — only when the request's `productId` is the product that owns the SKU in the catalog (otherwise the row stays INACTIVE); `ProductCreated` never changes an existing row, so to make such a row sellable, change the product in stores-service (decided 2026-11-06). 503 `STOCK_BUSY` + `Retry-After` on a deadlock: repeating it is harmless, existing rows are skipped |
+| POST | `/internal/v1/inventory/inventories` (create for a product's SKUs) | Service token (audience `oms-internal`) of the client `ops` only: 401 without, 403 for another client (`@Hidden`, blocked at gateway); kept for support. Rows it creates are **INACTIVE** (not orderable, BR-INV-08) until the catalog's next `ProductUpdated` sets their status — only when the request's `productId` is the product that owns the SKU in the catalog (otherwise the row stays INACTIVE); `ProductCreated` never changes an existing row, so to make such a row sellable, change the product in stores-service (decided 2026-11-06). 503 `STOCK_BUSY` + `Retry-After` on a deadlock: repeating it is harmless, existing rows are skipped |
 | GET | `…/inventories/{inventoryId}`; `…/products/{productId}/inventories` (by SKU; `[]` when the product has none in the store) | Any member holding the store |
 | GET | `…/inventories/{inventoryId}/stock-movements` (`{items, nextCursor}`, newest first by time; `pageSize` 1–50, default 20; opaque `after`) | Any member holding the store |
 | POST | `…/inventories/{inventoryId}/stock-adjustments` (`{movementType, quantity, reason?, referenceType?, referenceId?}`; the hold types `RESERVE`, `RESERVE_RELEASE`, `RESERVE_EXPIRE` are refused with 400, BR-INV-05; stores who did it, BR-USR-07). Header `Idempotency-Key` required, a UUID (400 without): counts once per key (BR-INV-12), a repeat answers 200 with the current stock. 409 `IDEMPOTENCY_KEY_REUSED` (the key made another adjustment, which was applied) or `INSUFFICIENT_STOCK`; 503 `STOCK_BUSY` + `Retry-After` (try again with the same key). Unlike `MEMBER_BUSY` and `ORDER_BUSY`, `STOCK_BUSY` does not say that nothing was written. The client takes a new key only after a 200 or a 409 `IDEMPOTENCY_KEY_REUSED`; after no answer or any other one it keeps the key, also when the seller changes the form. | OWNER, or a MANAGER holding the store |
@@ -144,7 +144,7 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
 | oms-web | order-service | `POST /v1/order/customers/{customerId}/delivery-quotes` (planned) | Delivery fee per store before checkout (BR-PRC-03) |
 
-**`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; no authentication for `/internal/**` yet, open question 65):
+**`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
 - **Request** `{ "skus": [...] }`: 0..100 codes (the `PlaceCheckout` line limit); 0 = store data only (delivery quote).
 - **Response**: `store` {`id`, `code`, `name`, `status`, `address` (nullable, every field nullable), `timeZone`, `currency`,
   `autoAcceptOrder`, `allowPreOrder`, `maxOrdersPerDay`, `preparationTimeMinutes`}, `merchantStatus`, `now`, `localDate`
@@ -160,7 +160,9 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 - **Answers**: 200; 400 for no list, more than 100 codes or a path id that is not a UUID (a caller bug); 404 when the
   merchant does not exist or the store is not the merchant's — **final**: stores are never deleted, so the command carried
   a wrong merchant/store pair; reject that store with `INVALID_REQUEST` (🟢 2026-11-15, user), do not retry, alert; 5xx or a timeout
-  → `STORE_UNAVAILABLE` (retry is the caller's choice).
+  → `STORE_UNAVAILABLE` (retry is the caller's choice). 401 (no valid service token: order-service fetches a new one and
+  tries once more), 403 (a client that is not named) and 503 `AUTH_UNAVAILABLE` (no signing key loaded) → `STORE_UNAVAILABLE`
+  too, and so is a token that cannot be fetched: checkouts depend on Keycloak once the held token ends (30 s to 5 min).
 - **Callers and volume**: order-service once per store per checkout and per delivery quote (estimate: below 10 calls per
   second in the MVP). Each call is 4 queries (merchant, store with its graph, windows, SKUs); all use an index except the
   store's business hours, read through the graph with no index on `store_business_hours.store_id` (open question 66). A
