@@ -91,5 +91,5 @@ Merchant isolation (`CLAUDE.md` rule 4, `vision.md`): merchant → store; custom
 - In stores-service, only `stores` has `merchant_id`; child tables are scoped by `store_id`.
 - Every inventory-service table has `merchant_id`.
 
-stores-service takes the merchant from the path (`/v1/store/merchants/{merchantId}/...`); so does inventory-service (`/v1/inventory/merchants/{merchantId}/...`), except its storefront read (open question 6) and two deprecated paths.
+stores-service takes the merchant from the path (`/v1/store/merchants/{merchantId}/...`); so does inventory-service (`/v1/inventory/merchants/{merchantId}/...`), except its storefront read (open question 6).
 Merchants are owned by stores-service (table `merchants`, FK from `stores`); inventory only stores the `merchant_id` it receives with `ProductCreated`.

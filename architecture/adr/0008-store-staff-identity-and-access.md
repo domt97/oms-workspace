@@ -1,6 +1,6 @@
 # ADR 0008 — Store staff identity and access: OIDC through a gateway, membership owned by stores-service
 
-Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built up to rollout step 9 (below) and most of step 10: inventory-service checks access and oms-web uses its store-scoped paths; the removal of the two old ones and the service credentials are not built yet. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
+Status: Accepted (2026-11-29); its browser sign-in is superseded by ADR 0009 (2026-12-15). Built up to rollout step 10 (below); the service credentials (step 11) are not built yet. Rules: BR-MER-06..10, BR-USR-03, BR-USR-06,
 BR-USR-07, BR-ORD-06, BR-ORD-08. Open questions it closes when built: 72, 65, 6, 52 (33 keeps its rate-limit and Q37 parts).
 
 ## Context
@@ -99,5 +99,5 @@ repo): `architecture/plans/store-staff-auth.md`.
   they must run highly available outside local.
 - Every seller call adds a token check and one indexed lookup in the projection.
 - Local development needs Keycloak and Redis running.
-- During the rollout, inventory's old adjust and stock-movements endpoints stay until oms-web has moved. They were to stay
-  anonymous until then; since 2026-12-24 they need the token and the membership like the new ones. Merchants registered before step 9 have no OWNER until the platform admin assigns one (local data only).
+- During the rollout, inventory's old adjust and stock-movements endpoints stayed until oms-web had moved, from inventory's
+  access check on with the token and the membership like the new ones; they are gone since plan step 13. Merchants registered before step 9 have no OWNER until the platform admin assigns one (local data only).
