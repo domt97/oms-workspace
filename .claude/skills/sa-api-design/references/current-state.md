@@ -29,7 +29,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Write semantics**
 - Store state changes use action sub-resources: `PUT .../stores/{storeId}/close`, `PUT .../reopen`, `POST .../availability/{storeAvailabilityId}/cancel`, `POST .../collections/{collectionId}/add-products`. Name path variables `<thing>Id` (not `{id}`): the MDC defaults in oms-core `app.logging.mdc.fields` cover the common ones; others are added per service in `application.yaml`.
-- Stock adjustment is `POST /v1/inventory/inventories/{inventoryId}`. It is not idempotent and has no idempotency key; a retried request adjusts twice.
+- Stock adjustment (`POST …/stock-adjustments`) requires an `Idempotency-Key` header (UUID), kept on the movement it makes, unique per inventory (BR-INV-12): the example to copy for a POST that moves quantities. The deprecated `POST /v1/inventory/inventories/{inventoryId}` has none; a retried request adjusts twice.
 
 **Documentation and clients**
 - OpenAPI via springdoc 2.3.0 (`/swagger-ui.html`, `@Operation`/`@ApiResponses` on every public endpoint). Internal endpoints are `@Hidden`.
@@ -38,6 +38,6 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## Known gaps
 - inventory's storefront read by product has no merchant in the path (open question 6).
 - Import request not validated; invalid `sortBy`/`direction` → 500 outside product search; no max page size on product search.
-- No idempotency key on stock adjustment (open question 84).
+- No idempotency key on the deprecated stock adjustment (open question 84).
 - No HTTP client adapters, timeouts or retry policy defined for service-to-service calls.
-- No service sets an `ErrorResponse` `code` yet (oms-core 1.2.0: `BusinessException.withCode`, `GlobalExceptionHandler.errorResponse(...)` for a service's own status): stores-service update-product's two kinds of 409 still differ only by message, and oms-web re-reads the product to tell them apart.
+- stores-service update-product's two kinds of 409 have no `ErrorResponse` `code` and differ only by message (other errors carry one, e.g. `MEMBER_BUSY`, `INSUFFICIENT_STOCK`; oms-core `BusinessException.withCode`, `GlobalExceptionHandler.errorResponse(...)`): oms-web re-reads the product to tell them apart.

@@ -700,7 +700,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - internal stays `open`.
 - **PR C:**
   - after oms-web PR 2, remove the old adjust and stock-movements paths;
-  - an idempotency key on the adjust (open question 84) ships before it, in a PR of its own;
+  - the idempotency key on the new adjust (BR-INV-12, open question 84) shipped before it, in a PR of its own (`feature/stock-adjust-idempotency`, **done**);
   - then internal `enforce` at step 14, after order-service PR C sends its token;
   - **a go-live gate:** PR C must ship before D1 (PlaceCheckout on) and before any shared deployment.
 
@@ -709,7 +709,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **1a** (`feature/staff-sign-in`): **built.** How it works: oms-web `docs/architecture.md` §6.1.
   - **1b** (`feature/store-orders`): **built.** How it works: oms-web `docs/architecture.md` §6.2. Decided 2026-12-23: an open orders page keeps checking in a hidden tab, so it stays signed in for up to the realm's 10 h (`ssoSessionMaxLifespan`) instead of 30 idle minutes.
   - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: stores-service refuses it (PR B); for stock, inventory-service does (PR B).
-- **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths.
+- **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths. The adjust sends an `Idempotency-Key`: the client takes a new key only after a 200 or a 409 `IDEMPOTENCY_KEY_REUSED`; after no answer or any other one it keeps the key, also when the seller changes the form. So it lives outside the dialog, per inventory. On `IDEMPOTENCY_KEY_REUSED` it says that the earlier change was applied and shows the current stock. Unlike `MEMBER_BUSY` and `ORDER_BUSY`, `STOCK_BUSY` does not say that nothing was written: do not add it to the client's `NOT_EXECUTED` codes.
 
 ### 11. Test strategy
 
