@@ -709,7 +709,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
   - **1a** (`feature/staff-sign-in`): **built.** How it works: oms-web `docs/architecture.md` §6.1.
   - **1b** (`feature/store-orders`): **built.** How it works: oms-web `docs/architecture.md` §6.2. Decided 2026-12-23: an open orders page keeps checking in a hidden tab, so it stays signed in for up to the realm's 10 h (`ssoSessionMaxLifespan`) instead of 30 idle minutes.
   - **1c** (`feature/members-invitations`): **built.** How it works: oms-web `docs/architecture.md` §6.3. It only hides what a role may not do: stores-service refuses it (PR B); for stock, inventory-service does (PR B).
-- **PR 2** (`feature/inventory-scoped-paths` → `develop`, after inventory PR B and before PR C): the inventory adapter moves to the new paths. The adjust sends an `Idempotency-Key`: the client takes a new key only after a 200 or a 409 `IDEMPOTENCY_KEY_REUSED`; after no answer or any other one it keeps the key, also when the seller changes the form. So it lives outside the dialog, per inventory. On `IDEMPOTENCY_KEY_REUSED` it says that the earlier change was applied and shows the current stock. Unlike `MEMBER_BUSY` and `ORDER_BUSY`, `STOCK_BUSY` does not say that nothing was written: do not add it to the client's `NOT_EXECUTED` codes.
+- **PR 2** (`feature/inventory-scoped-paths` → `develop`): **built.** How it works: oms-web `docs/architecture.md` §6.4. Decided 2026-12-24: an unanswered change can only be sent again as it is; its key is lost with the page or the session, also from another tab.
 
 ### 11. Test strategy
 
@@ -800,7 +800,7 @@ A transfer Lan → Tuan racing Tuan's accept of Lan's invitation (Tuan has a REM
 9. stores-service PR B, enforce. BREAKING; ships after oms-web PR 1 (1a, 1b and 1c). **Done.**
 10. inventory-service PR A. **Done.**
 11. inventory-service PR B. Only after PR A's consumer has caught up: lag 0 and no record of group `inventory-merchant-member-changed` in `MerchantMemberChanged.DLT`, and its ACTIVE rows equal the ACTIVE members of stores-service by member id and version (offsets can be committed without rows). **Done.**
-12. oms-web PR 2.
+12. oms-web PR 2. **Done.**
 13. inventory-service PR C, required before D1 and before any shared deployment.
 14. Open question 65: each caller sends a client token first, then each callee switches internal to `enforce`.
 
