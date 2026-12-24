@@ -132,7 +132,7 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 | POST | `/sign-ins` | `{username, password}` + header `X-Oms-Client-Ip` (set by the gateway from the trusted hops; the client's copy is dropped) | 200 `{userId, displayName, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}`; 400 VALIDATION (nothing echoed); 401 INVALID_CREDENTIALS — **one body and one timing floor for every refusal** (unknown, wrong password, disabled, locked, setup pending, not staff, platform admin, Keycloak failing after the password was sent); 429 RATE_LIMITED + `Retry-After` (per handle and address); 503 AUTH_UNAVAILABLE (only when the password was not sent; also `Retry-After: 1` at once when 100 sign-ins are already running on the auth-service instance, ADR 0009) |
 | POST | `/refreshes` | `{refreshToken}` | 200 `{userId, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}`; 400; 401 SESSION_ENDED (drop the session); 503 |
 | POST | `/sign-outs` | `{refreshToken}` | 204, also when the session is already over; 400; 503 |
-| POST | `/users` (sign-up) | `{username, password}` + header `X-Oms-Client-Ip` | 201 `{userId}` (the user is created in `staff`; no session: the user signs in next, BR-USR-08); 400 VALIDATION; 409 HANDLE_TAKEN (sign-up tells by rule that a handle is taken, BR-USR-08); 422 PASSWORD_POLICY (BR-USR-09); 503 AUTH_UNAVAILABLE (the user may then exist: a retry answers 409). No per-address limit here: the gateway owns BR-USR-10's 10 sign-ups per hour |
+| POST | `/users` (sign-up) | `{username, password}` + header `X-Oms-Client-Ip` | 201 `{userId}` (the user is created in `staff`; no session: the user signs in next, BR-USR-08); 400 VALIDATION; 409 HANDLE_TAKEN (sign-up tells by rule that a handle is taken, BR-USR-08); 422 PASSWORD_POLICY (BR-USR-09); 503 AUTH_UNAVAILABLE (the user may then exist: a retry answers 409). No per-address limit here: the gateway owns BR-USR-10's sign-ups per hour |
 | POST | `/users/{userId}/sessions/sign-out` (sign out everywhere) | `{}` | 204, every session of the user ended (also for an account outside `staff`: nothing is done); 400 (`userId` not a lower-case UUID); 503 AUTH_UNAVAILABLE |
 | POST | `/users/{userId}/password` (change password) | `{currentPassword, newPassword}` + header `X-Oms-Client-Ip` | 200 `{outcome: CHANGED, otherSessionsSignedOut, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}` (the gateway swaps in the new tokens) or `{outcome: CHANGED_SIGNED_OUT, otherSessionsSignedOut}` (no tokens: the gateway deletes the session). `otherSessionsSignedOut: false`, with either outcome, means other sessions may still be open: the user is told and offered sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 422 CURRENT_PASSWORD_INVALID (also an account Keycloak refuses the grant for: locked for a while, disabled), 422 PASSWORD_POLICY (BR-USR-09, also the last 3 passwords), 429 RATE_LIMITED + `Retry-After` (the sign-in counter), 503 AUTH_UNAVAILABLE; **not changed, session deleted:** 401 SESSION_ENDED (not staff or a platform admin). **Anything else** — 503 PASSWORD_CHANGE_UNKNOWN, a 500, no answer — may have changed it: the gateway deletes the session. The four answers given before the controller runs (401 UNAUTHENTICATED and 403 FORBIDDEN on the gateway's own token, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE) also mean not changed: the gateway keeps the session and answers 503. auth-service pins all ten "not changed" answers (the six of the use case and the four before the controller) in `AuthControllerSliceTest.changePasswordAllowList`. One change at a time per user is the gateway's lease: auth-service does not serialise changes |
 
@@ -142,7 +142,7 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 |------|----|------|---------|
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
-| oms-web | order-service | `POST /v1/order/customers/{customerId}/delivery-quotes` (planned) | Delivery fee per store before checkout (BR-PRC-03) |
+| oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
 
 **`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
 - **Request** `{ "skus": [...] }`: 0..100 codes (the `PlaceCheckout` line limit); 0 = store data only (delivery quote).
@@ -198,7 +198,7 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 |--------|------|---------|---------|
 | GET | `/auth/csrf` | – | 204; sets `XSRF-TOKEN` when the browser has none |
 | POST | `/auth/login` | `{username, password}` | 200 `{userId, displayName}` + a new session and CSRF cookie; 400 VALIDATION; **401 INVALID_CREDENTIALS: one body and one time (1.15 s) for every refusal**, also when the outcome was lost or the session could not be stored; 403 CSRF_INVALID; 413; 415; 429 RATE_LIMITED + `Retry-After` (BR-USR-10: per address, or per handle and address); 503 AUTH_UNAVAILABLE + `Retry-After` (the password was not checked) |
-| POST | `/auth/sign-up` | `{username, password}` | 201 `{userId}`, no session: the user signs in next; 400 VALIDATION; 403 CSRF_INVALID; 409 HANDLE_TAKEN; 413; 415; 422 PASSWORD_POLICY (BR-USR-09); 429 RATE_LIMITED + `Retry-After` (BR-USR-10: 10 per clock hour and address, refused ones too); 503 AUTH_UNAVAILABLE + `Retry-After` (the user may exist: a retry then answers 409) |
+| POST | `/auth/sign-up` | `{username, password}` | 201 `{userId}`, no session: the user signs in next; 400 VALIDATION; 403 CSRF_INVALID; 409 HANDLE_TAKEN; 413; 415; 422 PASSWORD_POLICY (BR-USR-09); 429 RATE_LIMITED + `Retry-After` (BR-USR-10: 10 per clock hour and address today, 30 decided; refused ones too); 503 AUTH_UNAVAILABLE + `Retry-After` (the user may exist: a retry then answers 409) |
 | GET | `/auth/me` | – | 200 `{userId, displayName}`; 401 UNAUTHENTICATED; 503 AUTH_UNAVAILABLE |
 | POST | `/auth/logout` | none needed | 204 always, with or without a session, also while Redis is down (the cookie goes; the session then ends by its idle timeout); 403 CSRF_INVALID |
 | POST | `/auth/password` | `{currentPassword, newPassword}`, with a session | 200 `{signedIn, otherSessionsSignedOut}`: `signedIn: true` + a new session cookie, or `false`: changed, and the user signs in again; `otherSessionsSignedOut: false`: tell the user and offer sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 403 CSRF_INVALID, 409 PASSWORD_CHANGE_IN_PROGRESS (one change at a time per user), 413, 415, 422 CURRENT_PASSWORD_INVALID, 422 PASSWORD_POLICY, 429 RATE_LIMITED + `Retry-After`, 503 AUTH_UNAVAILABLE + `Retry-After`. 401 UNAUTHENTICATED: not signed in any more (also a form sent twice, after the first one succeeded). **503 PASSWORD_CHANGE_UNKNOWN: maybe changed, signed out:** never retry it; the user signs in with the new or the old password |
@@ -206,6 +206,36 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 
 While a password change runs, another request of that user can get 503 `AUTH_UNAVAILABLE` + `Retry-After: 2`; one sent
 with the cookie from before the change gets 401 after it: repeat it once with the new cookie.
+
+### Planned: customer-service (ADR 0010, not built)
+
+Through oms-gateway (`/v1/customer/**`), with the user's token; the customer is always the token's `sub`.
+
+| Method | Path | Request | Answers |
+|--------|------|---------|---------|
+| GET | `/v1/customer/me` | – | 200 `{customerId, name, phone, revision}`; 404 `CUSTOMER_PROFILE_NOT_FOUND` |
+| PUT | `/v1/customer/me` | `{name, phone, revision?}` | 201 created; 200 updated, or nothing to change; 404 `CUSTOMER_PROFILE_NOT_FOUND`; 409 `PROFILE_CHANGED`; 409 `SIGNED_IN_USER_CHANGED` |
+| DELETE | `/v1/customer/me` | – | 204, also when there is none; 409 `SIGNED_IN_USER_CHANGED` |
+
+- **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID.
+- **`X-Expected-User`** (PUT and DELETE): the user the page was loaded for, i.e. `customerId` of the GET, or `userId` of
+  `/auth/me` when there is no profile yet. Missing or not a UUID → 400. Only compared with the token's user; the write uses
+  the token's.
+- **Fields** (400, never repeating the value): `name` 1–255 code points, not blank, no NUL or unpaired surrogate, so it
+  always passes as `recipientName` (BR-ORD-15). `phone` in E.164 only: `+`, then 8 to 15 digits, the first not 0. The client
+  turns a national number (`0901…`) into that form, because it knows the shopper's country and the service does not
+  (BR-MER-01).
+- **`revision`** is opaque, made by the server, new on every write and never reused. Absent or null = the client saw no profile; a
+  malformed one counts as old.
+- **PUT, in this order:** 400 → 409 `SIGNED_IN_USER_CHANGED` → no profile: 201 without a `revision`, 404 with one → the
+  stored content equals the sent one: 200, nothing written, whatever the `revision` (so a retry after a lost answer is
+  harmless) → missing or old `revision`: 409 `PROFILE_CHANGED` → 200 updated.
+  When another write gets in between (the update changes no row), the service reads again and applies the same order.
+- **201 and 200 answer the profile as GET does**, with the current `revision`, also when nothing was written. `name` is
+  stored exactly as sent, never trimmed, so a repeated PUT always matches.
+
+Also planned: 409 `MERCHANT_LIMIT_REACHED` on `POST /v1/store/merchants` (BR-MER-11), and
+400 on `POST /auth/sign-up` for a handle without a letter (BR-USR-08).
 
 ## Front-end consumers
 

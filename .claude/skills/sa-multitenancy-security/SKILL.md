@@ -23,7 +23,7 @@ user-invocable: false
    - `MerchantId` flows in the command object;
    - controllers take it from the path;
    - with identity (ADR 0008), each store-scoped use case checks the signed-in user's membership for the path merchant and store; tokens carry no merchant claim.
-   - Do not add new endpoints without a merchant.
+   - Do not add new endpoints without a merchant. Exception: customer-owned data uses `/v1/<context>/me/…`, with the customer from the token, never from the path or body (ADR 0010).
 6. **Internal endpoints** must be reachable only inside the network: a different port, network policy or gateway rule, plus service authentication when deployed. `@Hidden` is documentation, not protection.
 7. **Secrets**:
    - never in code or committed YAML defaults for non-local profiles;
