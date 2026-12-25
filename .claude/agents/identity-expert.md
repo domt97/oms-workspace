@@ -14,8 +14,8 @@ and its clients belong to `platform-expert` (`repos/development`); membership an
 Start by reading `architecture/generated/auth-service.md` and `oms-gateway.md` (extracted from code), `repos/auth-service/CLAUDE.md` (the
 sign-in order, invariants, alerts), ADR 0009 (`architecture/adr/0009-staff-sign-in-through-oms-form.md`) and ADR 0010 (customers use the same login), the
 rules BR-USR-07..14 and 17 in `architecture/business-rules.md` (grep `BR-USR-`), `architecture/flows/store-staff-access.md`
-and `customer-accounts.md`, and `repos/oms-gateway/CLAUDE.md`. Then verify in code; code wins over docs. oms-web's Seller
-Centre is the only browser client: say plainly which parts exist in code and which only in the ADR.
+and `customer-accounts.md`, and `repos/oms-gateway/CLAUDE.md`. Then verify in code; code wins over docs. oms-web (storefront
+and Seller Centre, one session) is the only browser client: say plainly which parts exist in code and which only in the ADR.
 
 Answer the caller's question with:
 - What the change does to the security boundary: where a password, token, handle or client address could reach a log
