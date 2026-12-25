@@ -19,7 +19,9 @@ sequenceDiagram
     participant S as stores-service
     participant I as inventory-service
     W->>O: delivery quotes per store (fee shown, BR-PRC-03)
-    W->>K: POST checkout (cart id + version; address typed, BR-ORD-15)
+    W->>K: POST checkout (cart id + version, pricesDigest, quotes; address typed, BR-ORD-15)
+    K->>S: cart-items: current prices — outside the tx; changed or unknown → refused (BR-CRT-08)
+    K->>I: availability — outside the tx; sold out → refused (BR-CRT-03), unknown → goes on
     K->>K: tx: cart CHECKING_OUT + outbox PlaceCheckout (key cartId)
     K-->>O: PlaceCheckout
     O->>O: look up checkout by (cartId, cartVersion)
@@ -61,6 +63,7 @@ The `checkouts` row is unique on `(cart_id, cart_version)`. Whoever inserts it f
 
 | Case | order-service | Reply |
 |---|---|---|
+| Key exists as `EXPIRED`, any content | nothing new | `CheckoutRejected{EXPIRED}`: unlocks a cart that missed the answer of `by-key/expire`; any other ignores it |
 | Key exists, same content | nothing new | the stored outcome again (nothing while `PENDING`) |
 | Key exists, different content | nothing | `CheckoutRejected{CONTENT_MISMATCH}` (not an outcome for the cart) |
 | No key, `requestedAt` too old | insert `STALE` | `CheckoutRejected{STALE}` |

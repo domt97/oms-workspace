@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-part B is not.
+part B is planned (*Part B*) and not built.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -87,9 +87,58 @@ Each step can be deployed alone. Steps 2 to 5 do not depend on each other.
 7. oms-gateway: the route `/v1/cart/**`.
 8. oms-web: the server cart replaces the browser's; the demo checkout empties it.
 
-**Part B** follows with gate D1. Decided for it (2026-12-25): a changed price is confirmed again and an
-unknown one stops the order (BR-CRT-08), each item can carry a note (BR-CRT-09), and delivery must work before real
-orders open (ADR 0007, D1). The note comes with part B, not earlier: before that no store would read it.
+## Part B — the real checkout
+
+The product owner confirmed the milestones and the start with M1 (2026-12-25); each later milestone is confirmed before it starts. The mechanics below are the
+technical design. The placement itself is ADR 0007. Contracts:
+`integration.md`, *The checkout (planned)*. The note (BR-CRT-09) comes with part B, not earlier: before that no store would read it.
+
+**The cart decides what the shopper agreed to.** The page gets a `pricesDigest`, a hash over the cart's version and each line's quantity, price
+and currency. The checkout sends it back with cart id and version; cart-service reads the current prices, builds the digest again and
+refuses when they differ (BR-CRT-08). One value covers what one page showed, so a version and prices of two different page loads never pass
+together. Prices, store status and stock are read before the transaction, never while a database connection is held; a flagged line that blocks refuses
+the checkout (BR-CRT-03), unknown stock does not.
+
+**One checkout per cart version.** One transaction locks the cart row, checks status and version, sets `CHECKING_OUT`, stores the checkout
+under (cart, version) and writes `PlaceCheckout` to the outbox. Pressing twice, or in two tabs, gives the state of the first request, and
+the answer says that it is an earlier one. Other delivery data never replace what was sent: they are refused while the checkout runs, and ignored once it is
+decided, so the page must tell the shopper that the first request counts.
+
+**A cart being ordered cannot change.** Every other write is refused with 409 `CHECKOUT_IN_PROGRESS` (only the repeat of an add that worked is answered as usual), reading still works, and the 7 days do not
+apply. A unique index allows one cart per customer that is `ACTIVE` or `CHECKING_OUT`, so no second cart can start meanwhile. Only a final outcome
+ends the lock (ADR 0007): `CheckoutPlaced`, a `CheckoutRejected` **with a `checkoutId`** (`CONTENT_MISMATCH` has none), or the answer of
+`by-key/expire`. A rejected cart opens again with version + 1 and a new activity time.
+
+**The address stays in cart-service only while it is needed.** The command must be sent again unchanged, so its content is stored with the
+checkout, and removed in the transaction that applies the final outcome; a CHECK enforces that. While it is there, a repeated
+request is compared with it; a decided checkout answers with its state whatever is sent, so nothing derived from the address is kept. The outcome
+(orders, reasons) stays 30 days, like closed carts.
+
+**Switches.** One flag opens cart-service's checkout, another one order-service's delivery quotes: oms-gateway already routes both paths. The reply
+consumers and the re-send job always run, so closing the checkout never leaves a cart locked. On: connectors, order-service's listener,
+quotes, cart, web. Off: cart first, then the listener once no cart is `CHECKING_OUT`.
+
+| Milestone | Content | It shows |
+|---|---|---|
+| M1 | The checkout between cart-, order- and stores-service (steps below) | a cart becomes one order per store, and the stores can accept them |
+| M2 | order-service: the customer's orders, cancel before `ACCEPTED`. oms-web: real form, notes, outcome, orders | the shopper does it in the browser |
+| M3 | "Preparing" and "Ready", the store lists that show these and cancelled orders, the booking with the mock partner and its events, the Seller Centre's actions | an order reaches `DELIVERED` |
+| M4 | The settlement report (BR-PAY-04) | an order reaches `COMPLETED` |
+| M5 | The confirmed email and "forgot password" (ADR 0010, part 2) | a checkout without a confirmed email is refused |
+| M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
+| M7 | The checks of gate D1, then the switches | real orders are open |
+
+Steps of M1; each can be deployed alone:
+1. oms-core 1.5.0: the client list per internal path, now copied in two services; order-service is the third that needs it.
+2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
+   existing rows checked first, open question 38), a limit on parallel `order-quote` calls.
+3. order-service, one PR each: the note, read before cart-service sends it, and `_` in the order number's store code (BR-ORD-10); `by-key/expire`, open to
+   cart-service only; the delivery quotes, off, with the fee check at placement.
+4. cart-service: one migration (statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
+   oms-web: the text "cannot be ordered, please remove it" for `PRICE_INVALID`, before cart-service sends it.
+5. development: the connector for cart-service's outbox, registered after step 4 and before anything is written to it, and a
+   higher `max_connections` (open question 92).
+6. cart-service: the replies, the re-send and expire job; then the checkout endpoint, off.
 
 ## Consequences
 - One closed store or one sold-out item blocks the checkout of the whole cart until the shopper removes it, because a

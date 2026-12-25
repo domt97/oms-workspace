@@ -181,8 +181,8 @@ oms-gateway; used by the storefront of oms-web.
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
 | cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
 | cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, ADR 0011) | Whether the cart's items can be bought now. Details below |
-| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
-| oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
+| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout (planned)* |
+| oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03). *The checkout (planned)* |
 
 **`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
 - **Request** `{ "skus": [...] }`: 0..100 codes (the `PlaceCheckout` line limit); 0 = store data only (delivery quote).
@@ -294,6 +294,59 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 |----|---------------------|----------------|
 | a store | `STORE_INACTIVE`, `STORE_CLOSED`, `MERCHANT_SUSPENDED` | `STORE_UNKNOWN` (stores-service did not answer) |
 | a line | `UNKNOWN_SKU` (removed, now of another product, no stock record, or its store was not found), `PRODUCT_INACTIVE`, `CURRENCY_MISMATCH`, `NOT_ORDERABLE` (the stock record is inactive), `INSUFFICIENT_STOCK` (sold out when `availableQuantity` is 0) | `PRICE_CHANGED` (current price ≠ `priceWhenAdded`, or its currency differs: open question 93), `PRICE_UNKNOWN` (also when the item has no price), `STOCK_UNKNOWN` |
+
+### The checkout (planned)
+
+Not built (ADR 0011, part B, M1). Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
+
+| Service | Method | Path | Request | Answers |
+|---|--------|------|---------|---------|
+| cart | POST | `/v1/cart/me/checkout` | `{cartId, version, pricesDigest, delivery, quotes[{storeId, quoteId}]}`, header `X-Expected-User` | 202 the checkout (below); 409 `CHECKOUT_CONTENT_CHANGED`, `CHECKOUT_IN_PROGRESS`, `CART_CHANGED`, `CHECKOUT_BLOCKED` or `PRICES_CHANGED`; 503 `CHECKOUT_NOT_OPEN` or `PRICE_UNKNOWN` |
+| cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout, kept 30 days; `status` null without one |
+| order | POST | `/v1/order/me/delivery-quotes` | `{address, stores[{merchantId, storeId}]}`, 1–10 stores; no name or phone | 200 `{quotes[]}`: per store `{storeId, quoteId, fee, currency}`, or `{storeId, code}` with `DELIVERY_UNAVAILABLE`; 503 `CHECKOUT_NOT_OPEN` |
+| order | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `{cartId, cartVersion}`; only client `cart-service` | 200 `{status, checkoutId, orders[], reasons[]}`; 404 the key belongs to another customer |
+
+- **POST checkout, the shape (400, before anything else):** `delivery` has the shape and limits of `PlaceCheckout` (BR-ORD-15); `quotes` has 1–10 entries,
+  each store once. `pricesDigest` may be null, when the page showed none. This body may have 16 KB.
+- **Then in this order,** the first that applies:
+  1. This customer already has a checkout of this cart and version. A decided one (`PLACED`, `REJECTED`): 202 with its state, whatever was sent. While it
+     is `PLACING`: 202 with its state when the delivery data are the same, else 409 `CHECKOUT_CONTENT_CHANGED`. Quotes and digest are not compared,
+     because each page load asks for its own; the first request counts. Another customer's cart falls through to 4.
+  2. 503 `CHECKOUT_NOT_OPEN`.
+  3. 409 `CHECKOUT_IN_PROGRESS`: the cart is being ordered in another version.
+  4. 409 `CART_CHANGED`: not the customer's open cart, another version, or past its 7 days (the only refusal that writes: it closes the cart).
+  5. 400: `quotes` does not name exactly the stores of the cart.
+  6. 409 `CHECKOUT_BLOCKED`: a store or a line is `blocked` now, sold out included. Unknown stock does not block.
+  7. 503 `PRICE_UNKNOWN`.
+  8. 409 `PRICES_CHANGED`: another digest than the current one; null always is.
+
+  1, 3 and 4 are checked again under the cart's row lock, so of two presses at the same moment one starts the checkout and the other gets 1.
+- **What the client does:**
+  - `CART_CHANGED`, `CHECKOUT_BLOCKED`, `PRICES_CHANGED`: it reads the cart again and shows it.
+  - 202 with `repeated: true` and `PLACING` or `PLACED`, `CHECKOUT_CONTENT_CHANGED` or `CHECKOUT_IN_PROGRESS`: an earlier request already started
+    a checkout of this cart. The client shows that checkout (for a 409 from `GET /v1/cart/me/checkout`) and says that the delivery data **of that request** count, never that
+    the order goes to what the form shows now.
+  - `PLACING`: it reads the GET again until the checkout is decided.
+  - `REJECTED`, from the POST or the GET: it reads **the cart again** (it has a new version and digest) **and asks for new delivery quotes**, and sends both
+    with the next try: the old version only gives the old answer again, and an old quote id that was refused is refused again.
+  - No clear answer (timeout, or any 5xx other than `CHECKOUT_NOT_OPEN` and `PRICE_UNKNOWN`; also `CART_BUSY`): it reads `GET /v1/cart/me/checkout` before the shopper can change the form. A checkout of the cart and version it sent
+    is treated like `repeated: true`, because the GET cannot tell which request started it; without one the same request can be sent again. If that GET fails too,
+    the form stays closed and the GET is repeated.
+- **A quote** belongs to one customer, merchant and store and is kept 24 hours. At placement one that does not match, or is gone, counts as
+  "the shown fee is not known": `DELIVERY_FEE_CHANGED` with the current fee (ADR 0007).
+- **The checkout:** `{cartId, version, status, orders[{orderId, merchantId, storeId, orderNumber}], reasons[{storeId?, sku?, code, deliveryFee?}]}`. `status`
+  is `PLACING`, `PLACED` or `REJECTED`; the reasons are those of `CheckoutRejected`. The POST's 202 always has `repeated`: true when an
+  earlier request had started this checkout, else false; the GET does not have it. It never repeats the delivery data. A
+  client that does not know a reason shows a general text.
+- **The cart** gains `status` (`ACTIVE` or `CHECKING_OUT`), `pricesDigest` (opaque; null when the cart is empty or a line has no usable
+  current price) and `note` on each line. The new flag `PRICE_INVALID` blocks: stores-service answered with the item, but its price, currency or a text
+  cannot be used, so waiting does not help. `PRICE_UNKNOWN` then only means that stores-service did not answer, or left the item out.
+- **PUT `/v1/cart/me/lines/{lineId}`** gains an optional `note` (BR-CRT-09): absent keeps it, null or blank removes it; more than
+  100 code points, a NUL or an unpaired surrogate → 400. A changed note raises `version`.
+- **While `CHECKING_OUT`** every other write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written. An add answers in the order
+  key → item (503, 404) → `CHECKOUT_IN_PROGRESS` → limits, so the repeat of an add that worked is still answered as usual.
+- **`by-key/expire`:** `status` is `PLACED`, `REJECTED`, `STALE`, `EXPIRED` or `PENDING`, with `orders` as in `CheckoutPlaced` and `reasons` as in
+  `CheckoutRejected`. Only `PENDING` is not final. It can be repeated.
 
 ## REST — oms-gateway (`:8078`, the only edge)
 
