@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
-Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 6 are built; the
-gateway route (7) and oms-web (8) are not.
+Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 7 are built;
+oms-web (8) is not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..07, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -82,7 +82,7 @@ Each step can be deployed alone. Steps 2 to 5 do not depend on each other.
 4. stores-service: `cart-items` with its permits, a client list per internal path, an index on
    `store_business_hours.store_id`.
 5. inventory-service: `availability` with its permits, a client list per internal path.
-6. cart-service, not reachable from outside yet; then its row, facts and expert agent in oms-workspace.
+6. cart-service, not reachable from outside until step 7; then its row, facts and expert agent in oms-workspace.
 7. oms-gateway: the route `/v1/cart/**`.
 8. oms-web: the server cart replaces the browser's; the demo checkout empties it.
 

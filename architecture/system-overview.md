@@ -30,7 +30,7 @@ flowchart LR
     AUTH --> KC[Keycloak]
     AUTH --> RC[(Redis: sign-in counters)]
     GW -- /v1/customer --> CUS[customer-service<br/>profile] --> CDB[(Postgres: customer)]
-    CART[cart-service<br/>cart; no route in the gateway yet] --> KDB[(Postgres: cart)]
+    GW -- /v1/cart --> CART[cart-service<br/>cart] --> KDB[(Postgres: cart)]
     CART -- cart-items --> SAPI
     CART -- availability --> IAPI
 ```
