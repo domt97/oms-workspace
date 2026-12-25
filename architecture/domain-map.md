@@ -20,7 +20,7 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 
 **Publishes:** `ProductCreated` (on create and on Excel import, `version` 0), `ProductUpdated` (update-product PUT) and `MerchantMemberChanged` (every member write: registration, admin assign/transfer, republish, invitation accept, member edit and remove). Tables: `store_products.version`, `product_skus.store_id` / `removed_at`, `UNIQUE (store_id, sku)`.
 **Consumes:** nothing yet.
-**Internal API:** `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` for order-service (read-only: store, merchant status, open now from `Store.openAt`, SKU prices; `integration.md` → *Planned synchronous calls*).
+**Internal API:** `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` for order-service (read-only: store, merchant status, open now from `Store.openAt`, SKU prices) and `POST /internal/v1/store/cart-items` for cart-service (read-only: the same facts and a picture for the items of up to 10 stores; no caller yet). Details: `integration.md` → *Planned synchronous calls*.
 **Outbound ports (not implemented yet):** `InventoryServiceClient.checkItemDetail`, `PromotionServiceClient`.
 **Other storage:** S3: product import files in the configured bucket at `{merchantId}/{storeId}/imports/` (BR-CAT-16); the service signs presigned PUTs and the oms-web Seller Centre uploads the files straight to S3 (BR-CAT-17; real-environment setup: open question 57). Product images are URLs, not stored by the service.
 
@@ -67,7 +67,7 @@ the identity provider.
 ## Shared kernel — `oms-core`
 
 Typed IDs: `MerchantId`, `StoreId`, `ProductId`, `SKU`, `InventoryId`, `OrderId`, `OrderItemId`,
-`CustomerId`, `CategoryId`, `ReferenceId`, `EventId`. Value objects: `Money`, `Address`, `PriceRange`.
+`CustomerId`, `CartId`, `CategoryId`, `ReferenceId`, `EventId`. Value objects: `Money`, `Address`, `PriceRange`.
 Base: `AggregateRoot`, `BaseDomain`, `PagedResult`. Exceptions: `BusinessException`,
 `NotFoundException`, `ValidationException`. Infra: S3, Excel import template,
 request logging, Swagger config.

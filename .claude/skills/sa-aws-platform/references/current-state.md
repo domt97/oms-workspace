@@ -9,8 +9,8 @@ open-question number is not yet in `architecture/open-questions.md`.
 - LocalStack 3.8.1 with `SERVICES=s3,dynamodb,sqs,events`; newer images are not free (open question 76). DynamoDB is still started but **no service uses it** since merchants moved to Postgres (ADR 0003); do not add a dependency on it without a decision.
 - Kafka 7.3.0 + ZooKeeper, Schema Registry, Kafka Connect (Debezium) on `:9084`, kafka-ui.
 - Postgres 16 with `wal_level=logical`.
-- Redis 7 — **no service uses it yet**.
-- Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008) — **no service uses it yet**.
+- Redis 7: auth-service (sign-in counters) and oms-gateway (sessions, limits).
+- Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008): auth-service calls it for sign-in and accounts, oms-gateway and order-service fetch service tokens, and the services check tokens with its keys.
 
 **Terraform** (`development/docker/infra/local/main.tf`; variables `profile` = `localdev`, `region` = `eu-west-1`, `localstack_endpoint`)
 - S3 bucket `${profile}-store-products`, with CORS for browser PUTs from `web_origins` (allowed headers `*`: LocalStack 3.8.1 rejects a named list sent without spaces) and a lifecycle rule deleting objects tagged `purpose=import-upload` after `import_upload_retention_days` (7).
@@ -38,4 +38,4 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Drifted LocalStack scripts outside `development` (open question 25).
 - Presigned import uploads: stores-service `S3PresignerConfig` (a copy of oms-core `S3Config`'s branches) and `S3ImportUploadSigner`; real-environment CORS, lifecycle and IAM not written (open question 57).
 - AWS/LocalStack defaults (endpoint, `test` keys) for every profile in oms-core `application-core.yaml` (included by both services): a real environment without the env overrides would call LocalStack with test keys.
-- No SQS DLQ (open question 18); Redis provisioned but unused.
+- No SQS DLQ (open question 18).

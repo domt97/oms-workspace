@@ -14,7 +14,8 @@ Rules: `sa-ddd-hexagonal`, `sa-messaging-events`, `sa-multitenancy-security`. De
    own `CLAUDE.md` (owns, layout, invariants, checklist, known gaps).
 4. **Data**: its own Postgres database (system rule 1) with Flyway from `V1`, and an `outbox_events` table if it publishes.
 5. **Local infra** (`repos/development`): the database (add it to `docker/postgres/init/01-databases.sh`), its topics in `docker/kafka/create-topics.sh`, its outbox
-   connector in `docker/kafka-connect/connectors/` and `register-connectors.sh`.
+   connector in `docker/kafka-connect/connectors/` and `register-connectors.sh`. A service that calls another service's
+   `/internal` paths also needs its own Keycloak client: `/change-api`, *A new Keycloak client*.
 6. **Workspace**: add the repo to `repos.txt`, run `./scripts/sync-repos.sh` and `python3 scripts/extract_facts.py`, and
    check that `architecture/generated/<service>.md` appears and lists what the service publishes. Add the repository row
    and port in `CLAUDE.md`.
