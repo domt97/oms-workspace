@@ -7,7 +7,7 @@ user-invocable: false
 
 ## Rules
 1. **Invariants live in the aggregate.** A rule that must always hold (`available = quantity − reserved ≥ 0`, "only RESERVED can be confirmed") is enforced by an aggregate method that throws a domain exception. Services orchestrate; they do not re-implement rules.
-   - A rule about one **child entity** (e.g. a SKU's currency and price inside `StoreProduct`) is a method on that child, and the aggregate calls it on **every path that creates or changes the child**: the factory/`init`, `addX`, and any replace/update method. A rule placed only in the creation step is bypassed by the other paths (stores-service: `ProductSku.normaliseForSale()` runs from `StoreProduct.initState()` and `addSku()`).
+   - A rule about one **child entity** (e.g. a SKU's currency and price inside `StoreProduct`) is a method on that child, and the aggregate calls it on **every path that creates or changes the child**: the factory/`init`, `addX`, and any replace/update method. A rule placed only in the creation step is bypassed by the other paths (stores-service: `ProductSku.normaliseForSale()` runs from `StoreProduct.initState()` and `replace()`).
 2. **Aggregate = consistency boundary.** One transaction changes one aggregate instance. If a use case must change two aggregates atomically, question the boundary first; otherwise use a guarded DB statement or an event + eventual consistency.
 3. **Reference other aggregates by typed ID only** (`InventoryId`, `ProductId`), never by object reference — especially across contexts.
 4. **Ports belong to the application layer**; adapters implement them in infrastructure. The domain never imports Spring, JPA, Kafka or AWS.

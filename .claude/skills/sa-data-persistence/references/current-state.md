@@ -6,7 +6,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 - PostgreSQL 16, one database + schema per service (`store`, `inventory`, `orders`, `customer`, `cart`). Spring Data JPA / Hibernate 6.4, Flyway; customer-service and cart-service use plain JDBC.
-- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V17`, inventory-service `V9`.
+- Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V18`, inventory-service `V9`.
 - `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) `stores` and the member and invitation tables (V12, V13) do, and the catalog's and store's child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1); `merchant_registration_counters` (V15) is the exception, keyed by `user_id` because it counts per account.
 - Inventory constraints (`inventory-service/.../db/migration/V1`..`V9`):
   - `inventories`: `UNIQUE (store_id, sku)` (`uk_inventory_store_sku`), indexes on store, sku, (store, product).
@@ -27,4 +27,4 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## Known gaps
 - `socketTimeout`: inventory-service and cart-service 15 s, customer-service 30 s; stores-service and order-service set none (open question 90).
 - No `@Version` / optimistic locking anywhere (state is guarded with conditional UPDATEs instead).
-- stores-service's product, store and collection SQL (constraints, races, search filters) has no integration tests, except the cart read (`CartItemsIT`); its member tables do.
+- stores-service's product, store and collection SQL (constraints, races, search filters) has no integration tests, except the cart read (`CartItemsIT`) and the store code and currency (`StoreCodeAndCurrencyIT`, `FlywayV18MigrationIT`); its member tables do.

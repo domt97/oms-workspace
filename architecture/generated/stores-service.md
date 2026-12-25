@@ -56,7 +56,7 @@
 
 Contract check: all 3 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V17__store_business_hours_store_index.sql`)
+## Database tables (latest migration: `V18__store_code_rule.sql`)
 
 - `merchant_invitation_stores` (created in V13__merchant_invitations.sql)
 - `merchant_invitations` (created in V13__merchant_invitations.sql)

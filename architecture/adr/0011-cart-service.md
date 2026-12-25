@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-part B is planned (*Part B*) and not built.
+of part B (*Part B*) only steps 1 and 2 of M1 are built.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -128,12 +128,13 @@ quotes, cart, web. Off: cart first, then the listener once no cart is `CHECKING_
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
 | M7 | The checks of gate D1, then the switches | real orders are open |
 
-Steps of M1; each can be deployed alone:
-1. oms-core 1.5.0: the client list per internal path, now copied in two services; order-service is the third that needs it.
+Steps of M1; each can be deployed alone (1 and 2 are built):
+1. oms-core 1.5.0: the client list per internal path (`InternalAccess`), which stores-service and inventory-service still have as copies; order-service is the third that needs it. Also `@CurrentCustomer`.
 2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
-   existing rows checked first, open question 38), a limit on parallel `order-quote` calls.
+   a store's currency fixed after creation), a limit on parallel `order-quote` calls.
 3. order-service, one PR each: the note, read before cart-service sends it, and `_` in the order number's store code (BR-ORD-10); `by-key/expire`, open to
-   cart-service only; the delivery quotes, off, with the fee check at placement.
+   cart-service only; the delivery quotes, off, with the fee check at placement
+   and their own limit on `order-quote` calls (open question 92).
 4. cart-service: one migration (statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
    oms-web: the text "cannot be ordered, please remove it" for `PRICE_INVALID`, before cart-service sends it.
 5. development: the connector for cart-service's outbox, registered after step 4 and before anything is written to it, and a
