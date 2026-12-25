@@ -8,8 +8,6 @@
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/inventory/inventories` | `InventoryInternalController#create` |
 | public | GET | `/v1/inventory/inventories/products/{productId}` | `InventoryController#getAllProductInventory` |
-| public | GET | `/v1/inventory/inventories/stock-movements/{inventoryId}` | `StockMovementController#getStockMovements` |
-| public | POST | `/v1/inventory/inventories/{inventoryId}` | `InventoryController#adjustStock` |
 | public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}` | `StoreInventoryController#get` |
 | public | POST | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-adjustments` | `StoreInventoryController#adjust` |
 | public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}/stock-movements` | `StoreInventoryController#movements` |

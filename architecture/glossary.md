@@ -5,7 +5,7 @@
 | Merchant | A seller company on the platform, often a chain; owns one or more stores. Isolated from other merchants. Registers itself (unique case-insensitive code of letters and digits, ACTIVE on registration). Owned by stores-service: table `merchants`, `MerchantId`; other services carry `merchant_id`. |
 | Tenant | Former name of **merchant** in code (renamed 2026-10). Do not use it in new designs. |
 | Store | A branch of a merchant; has config, address, business hours, availability windows, its own catalog and stock. |
-| Customer | A platform user; one account buys from every merchant. The `CustomerId` is the login's subject; the profile (name, phone) is a separate record (ADR 0010, not built). |
+| Customer | A platform user; one account buys from every merchant. The `CustomerId` is the login's subject; the profile (name, phone) is a separate record in customer-service (ADR 0010). |
 | Handle | A person's sign-in name (staff or customer), chosen at sign-up: 3–64 characters `a-z 0-9 . _ -`, a new one with at least one letter, unique, no email (BR-USR-08). Shown to its owner as the display name; never logged. Not the identity: that is the identity provider's subject (`UserId`). |
 | Checkout | One customer action that turns a cart into one order per store, with one payment. |
 | Store product | A product owned by a store (own catalog), status `DRAFT/ACTIVE/INACTIVE`. |

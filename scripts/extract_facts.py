@@ -29,6 +29,7 @@ ANN_ARGS = r"(?:\((?P<args>(?:[^()]|\([^()]*\))*)\))?"
 MAPPING_RE = re.compile(r"@(?P<ann>RequestMapping|GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping)" + ANN_ARGS)
 METHOD_NAME_RE = re.compile(r"(?:public|protected|private)?\s*[\w<>\[\],\s?]+\s+(\w+)\s*\(")
 STRING_RE = re.compile(r'"([^"]*)"')
+JAVA_STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 
 
 def strip_comments(src: str) -> tuple[str, str]:
@@ -79,6 +80,8 @@ def extract_rest(java: Path, root: Path, code: str) -> list[dict]:
     hidden = "@Hidden" in header
     out = []
     body = code[cls.end():]
+    # Same length, string contents blanked: "409 CHANGED (nothing written)" in a description is not a method.
+    no_strings = JAVA_STRING_RE.sub(lambda s: '"' + " " * (len(s.group(0)) - 2) + '"', body)
     for m in MAPPING_RE.finditer(body):
         ann = m.group("ann")
         if ann == "RequestMapping":
@@ -86,7 +89,7 @@ def extract_rest(java: Path, root: Path, code: str) -> list[dict]:
             verb = meth.group(1) if meth else "ANY"
         else:
             verb = HTTP_ANN[ann]
-        name = METHOD_NAME_RE.search(body, m.end())
+        name = METHOD_NAME_RE.search(no_strings, m.end())
         out.append({
             "method": verb,
             "path": join_path(base, first_path(m.group("args"))),

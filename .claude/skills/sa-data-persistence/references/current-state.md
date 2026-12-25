@@ -5,7 +5,7 @@ a line, check it against `architecture/generated/<service>.md` and the code — 
 open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
-- PostgreSQL 16, one database + schema per service (`store`, `inventory`). Spring Data JPA / Hibernate 6.4, Flyway.
+- PostgreSQL 16, one database + schema per service (`store`, `inventory`, `orders`, `customer`). Spring Data JPA / Hibernate 6.4, Flyway; customer-service uses plain JDBC.
 - Migrations: `src/main/resources/db/migration/V<n>__<what>.sql` — stores-service up to `V16`, inventory-service `V9`.
 - `merchant_id`: every inventory-service table has it (except `debezium_heartbeat`, a table of the connector setup, not of the domain: no merchant data, not managed by Flyway); in stores-service (except `debezium_heartbeat`, same as inventory's) `stores` and the member and invitation tables (V12, V13) do, and the catalog's and store's child tables are scoped by `store_id` by design (`sa-multitenancy-security` rule 1); `merchant_registration_counters` (V15) is the exception, keyed by `user_id` because it counts per account.
 - Inventory constraints (`inventory-service/.../db/migration/V1`..`V9`):
@@ -16,6 +16,7 @@ open-question number is not yet in `architecture/open-questions.md`.
   - `merchant_member_access` (V6, copy of stores-service's memberships): PK `member_id`, `UNIQUE (user_id, merchant_id)`, `store_ids UUID[]` (at most 100), CHECKs on role, version and the role/stores shape; written by one version-guarded upsert, rows never deleted.
   - `stock_movements.actor_user_id` (V7): nullable; the member who adjusted by hand. Index `(inventory_id, created_at, id)` (V8) serves the movement page: order by time, never by id, because a sequence with `CACHE` gives each connection its own block and ids do not follow time. `idempotency_key` (V9): partial unique index `uk_stock_movement_idempotency_key (inventory_id, idempotency_key) WHERE idempotency_key IS NOT NULL`.
   - `stock_movements`: append-only audit, sequence with cache; `reservation_id` (V4, not mapped in JPA) with the partial unique index `uk_stock_movement_reservation_type (reservation_id, type) WHERE reservation_id IS NOT NULL`, written by a set-based `INSERT … SELECT … ON CONFLICT (reservation_id, type) WHERE reservation_id IS NOT NULL DO NOTHING`.
+- customer-service has one table, `customers` (V1, PK `customer_id` = the token's `sub`, customer-owned: no `merchant_id`). Writes are `INSERT … ON CONFLICT DO NOTHING` and `UPDATE … WHERE customer_id AND revision`; the row count says who won, at READ COMMITTED.
 - Stock quantities change only through **native conditional UPDATEs** in `SpringDataInventoryRepository` (`reserve`, `confirm`, `release`, `stockIn`, `stockOut`), each guarded by a `WHERE` (e.g. `(quantity - reserved_quantity) >= :quantity`) and checked via the returned row count.
 - Reservation status changes use a **native guarded UPDATE per row** (`SpringDataStockReservationRepository.transitionStatus`: `WHERE id = :id AND status = :from`), called by `markConfirmed` / `markExpired` / `markReleased` / `markReturned` (`@Transactional(MANDATORY)`); the row count says who won. It bypasses the persistence context — entities loaded earlier in the same transaction keep the old status. No `@Version` on any entity.
 - `createBatch` uses `saveAllAndFlush`.
@@ -23,5 +24,6 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Tests: inventory-service has an `integrationTest` suite (Testcontainers Postgres, Flyway V1..Vn) covering its native SQL, constraints, JSONB and locks; which stores-service and order-service SQL is covered: `sa-testing-strategy`.
 
 ## Known gaps
+- stores-service, inventory-service and order-service set no `socketTimeout` (open question 90).
 - No `@Version` / optimistic locking anywhere (state is guarded with conditional UPDATEs instead).
 - stores-service's product, store and collection SQL (constraints, races, search filters) has no integration tests; its member tables do.
