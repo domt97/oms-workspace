@@ -171,11 +171,13 @@ oms-gateway; used by the storefront of oms-web.
 - **201 and 200 answer the profile as GET does**, with the current `revision`, also when nothing was written. `name` is
   stored exactly as sent, never trimmed, so a repeated PUT always matches.
 
-## Planned synchronous calls (Cart + Order MVP, ADR 0007)
+## Planned synchronous calls (Cart + Order MVP, ADR 0007, ADR 0011)
 
 | From | To | Call | Purpose |
 |------|----|------|---------|
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
+| cart-service | stores-service | `POST /internal/v1/store/cart-items` (planned, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
+| cart-service | inventory-service | `POST /internal/v1/inventory/availability` (planned, ADR 0011) | Whether the cart's items can be bought now. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
 
@@ -202,6 +204,81 @@ oms-gateway; used by the storefront of oms-web.
   second in the MVP). Each call is 4 queries (merchant, store with its graph, windows, SKUs); all use an index except the
   store's business hours, read through the graph with no index on `store_business_hours.store_id` (open question 66). A
   store with an unreadable schedule logs one WARN per call.
+
+**`cart-items`** and **`availability`** (planned; cart-service sends its own service token, audience `oms-internal`, and is the only client
+named for these two paths; it is not named for any other internal path):
+- **Request**, the same for both: `{ "stores": [{ "merchantId", "storeId", "skus": [...] }] }`, 1..10 stores, each once, and
+  1..100 codes in all (BR-CRT-07). Anything else → 400 (a caller bug). No customer id and no quantity is sent.
+- **`cart-items` answers** `now` and, per store in request order, `merchantId`, `storeId`, `found`, `name`, `status`, `merchantStatus`,
+  `currency`, `open`, `reasons` (as `order-quote`) and `skus` [{`sku`, `found`, `productId`, `productName`, `skuName`,
+  `thumbnailUrl` (the product's, else its first image, else null), `price`, `currency`, `status`, `productStatus`}]. A store that is not the merchant's, or does not exist, is `found: false`
+  for that entry only. Codes are matched as in `order-quote`. Raw facts: cart-service makes the flags.
+- **`availability` answers** per store in request order `merchantId`, `storeId` and `skus` [{`sku`, `found`, `productId`,
+  `orderable` (the row is ACTIVE), `available` (0..99, never the exact number above)}]. Rows are read by merchant, store and
+  SKU, so a wrong pair is `found: false`; so is a malformed code. cart-service compares `productId` with the line's:
+  another product's row counts as no stock record.
+- **Both:** read-only; 503 + `Retry-After` when no permit is free, before a database connection is asked for. 401, 403, 5xx
+  or no answer in 1.5 s → the facts are unknown; cart-service does not retry within a page view.
+
+## REST — cart-service (planned, `:8108`, prefix `/v1/cart`)
+
+Not built (ADR 0011, part A). The customer's own cart, with the user's token; the customer is always the token's `sub`.
+To be reached through oms-gateway.
+
+| Method | Path | Request | Answers |
+|--------|------|---------|---------|
+| GET | `/v1/cart/me` | – | 200 the cart (below); no cart: 200 with no lines, nothing created |
+| GET | `/v1/cart/me/summary` | – | 200 the short form, from the cart database only; not activity (BR-CRT-05) |
+| POST | `/v1/cart/me/lines` | `{merchantId, storeId, productId, sku, quantity}`, header `Idempotency-Key` (a UUID) | 200 the short form + `line`; 404 `ITEM_NOT_FOUND`; 409 `CART_FULL`, `CART_STORES_FULL` or `IDEMPOTENCY_KEY_REUSED`; 503 `STORE_UNAVAILABLE` + `Retry-After` (nothing written) |
+| PUT | `/v1/cart/me/lines/{lineId}` | `{quantity}` 1–99 | 200 the short form + `line`; 404 `LINE_NOT_FOUND` |
+| DELETE | `/v1/cart/me/lines/{lineId}` | – | 200 the short form, also when the line is gone |
+| POST | `/v1/cart/me/clear` | `{cartId, version}` | 200 the short form, also when the cart is already empty; 409 `CART_CHANGED` (nothing removed) |
+
+- **Order of the answers:** 415 or 413 → 401 → 403 (a `sub` that is not a UUID) → 400 `VALIDATION_FAILED` → 409
+  `SIGNED_IN_USER_CHANGED` → the call's own answers; for an add: the key → the item (503, 404) → the limits (409).
+- **Every call** can answer 503 `CART_BUSY` + `Retry-After: 1` (database busy or not reachable; a write may have been
+  saved; repeating the same call is safe, an add with the same key) and 503 `AUTH_UNAVAILABLE` + `Retry-After` (no
+  signing key can be loaded).
+- **Every write** carries `X-Expected-User` (missing or not a UUID → 400; another user than the token's → 409, nothing
+  written). A body that is not JSON → 415, above 4 KB → 413; DELETE has no body.
+- **Short form:** `{customerId, cartId, version, itemCount, lineCount}`: `itemCount` counts pieces, `lineCount` different
+  items; without a cart `cartId` and `version` are null and the counts 0. **`line`:** `{lineId, quantity, atMaximum}`;
+  `atMaximum` = the quantity is 99.
+- **`version`** rises with every change of the lines. A call that changes nothing (a repeated DELETE, the same quantity
+  again) leaves it as it is.
+- **A cart past its 7 days** (BR-CRT-05) counts as closed for every call, also before the job has closed it: GET answers no
+  cart and `closedCart`, `summary` counts 0 (it writes nothing), an add starts a new cart, PUT answers 404
+  `LINE_NOT_FOUND`, DELETE and `clear` answer 200 without a cart.
+- **Add:** `quantity` 1–99; `sku` 1–100 code points, not blank, no NUL or unpaired surrogate. Adding an item that is in the
+  cart raises its quantity, to 99 at most (never an error), and saves its name, photo and price (`priceWhenAdded`) anew.
+  - 404 `ITEM_NOT_FOUND`: the store is not the merchant's, or it has no such SKU, a removed one, one of another product,
+    or the product or SKU is not `ACTIVE` (BR-CAT-01).
+  - Added and flagged: an item that is only not for sale right now (sold out, store closed or not active, merchant
+    suspended).
+  - 409 `CART_FULL`: item 101. 409 `CART_STORES_FULL`: store 11 (BR-CRT-07).
+- **`Idempotency-Key`** counts per customer and is kept 24 hours. The same key with the same content adds nothing and
+  answers the cart as it is now, with `line` null when it has gone, also while stores-service is down; with other
+  content: 409 `IDEMPOTENCY_KEY_REUSED`. A refused add does not use up its key. The client takes one new key per press of
+  "Add", sends no second add while one is running, and keeps the key only to repeat that add after no answer or a 5xx.
+- **The cart** (GET) is the short form plus:
+  - `stores[]` {`merchantId`, `storeId`, `storeName`, `flags`, `blocked`, `currency`, `subtotal`, `lines[]`};
+  - `lines[]` {`lineId`, `productId`, `sku`, `productName`, `skuName`, `thumbnailUrl`, `quantity`, `price`, `currency`,
+    `lineTotal`, `priceWhenAdded`, `availableQuantity`, `flags`, `blocked`}. `availableQuantity` is sent only from 0 to
+    5, else null (BR-CAT-04). `price` is the current one; when there is none (unknown, or the item has gone) it is
+    `priceWhenAdded`. A product or SKU that is no longer `ACTIVE` keeps the name, photo and price saved when it was added;
+  - `subtotal`, `total` and `currency` cover every line, blocked ones too, because a checkout sends every line. They are
+    null where the lines have more than one currency;
+  - `checkoutBlocked`: a store or a line is `blocked`;
+  - `closedCart` {`cartId`, `closedAt`, `itemCount`} or null: only without a live cart, when the customer's newest cart was
+    closed by the 7 days with items in it, until the next add and for 30 days at most.
+  Version and lines are read in one statement, so the page never holds a version with the lines of another one.
+- **Flags** are codes and API. They use the reason codes of `CheckoutRejected` where one exists, with the same meaning. A
+  client that does not know a code goes by `blocked`.
+
+| On | Blocks the checkout | Does not block |
+|----|---------------------|----------------|
+| a store | `STORE_INACTIVE`, `STORE_CLOSED`, `MERCHANT_SUSPENDED` | `STORE_UNKNOWN` (stores-service did not answer) |
+| a line | `UNKNOWN_SKU` (removed, now of another product, no stock record, or its store was not found), `PRODUCT_INACTIVE`, `CURRENCY_MISMATCH`, `NOT_ORDERABLE` (the stock record is inactive), `INSUFFICIENT_STOCK` (sold out when `availableQuantity` is 0) | `PRICE_CHANGED` (current price ≠ `priceWhenAdded`), `PRICE_UNKNOWN` (also when the item has no price), `STOCK_UNKNOWN` |
 
 ## REST — oms-gateway (`:8078`, the only edge)
 

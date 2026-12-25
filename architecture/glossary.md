@@ -7,6 +7,7 @@
 | Store | A branch of a merchant; has config, address, business hours, availability windows, its own catalog and stock. |
 | Customer | A platform user; one account buys from every merchant. The `CustomerId` is the login's subject; the profile (name, phone) is a separate record in customer-service (ADR 0010). |
 | Handle | A person's sign-in name (staff or customer), chosen at sign-up: 3–64 characters `a-z 0-9 . _ -`, a new one with at least one letter, unique, no email (BR-USR-08). Shown to its owner as the display name; never logged. Not the identity: that is the identity provider's subject (`UserId`). |
+| Cart | The items a signed-in customer has picked, from stores of any merchant; one live cart per customer. It holds no stock and fixes no price. |
 | Checkout | One customer action that turns a cart into one order per store, with one payment. |
 | Store product | A product owned by a store (own catalog), status `DRAFT/ACTIVE/INACTIVE`. |
 | SKU | Sellable variant of a store product (price, dimensions). Inventory is tracked per (store, SKU). |

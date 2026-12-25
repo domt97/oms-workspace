@@ -62,7 +62,7 @@ the identity provider.
 |-----------|-------|--------|
 | `CustomerProfile` | name and phone (E.164), keyed by `CustomerId` = the login's subject; `revision` changes on every write. The row exists only while the customer has a profile; deleting it is final (BR-USR-18) | `customers` |
 
-**Publishes / consumes:** nothing; the first event comes with cart-service.
+**Publishes / consumes:** nothing; the first event, a deleted profile, comes with the real checkout (ADR 0011).
 
 ## Shared kernel — `oms-core`
 
@@ -78,7 +78,7 @@ Full target picture (subdomains, context map, roadmap): `vision.md`.
 
 | Context | Expected responsibility | Evidence in code |
 |---------|------------------------|------------------|
-| Cart (`cart-service`, planned, DB `cart`) | One cart per customer across stores; checkout sends `PlaceCheckout` (ADR 0007) | none yet |
+| Cart (`cart-service`, planned, port 8108, DB `cart`; ADR 0011) | `Cart` (+ `CartLine`): one live cart per customer across stores, scoped by `customer_id`. First the cart with current prices, stock and store status; then the checkout, which sends `PlaceCheckout` (ADR 0007) | none yet |
 | Order (`order-service`, `repos/order-service`, port 8068, DB `orders`: `outbox_events`, `checkouts`, `orders`, `order_lines`, `store_day_counters`, `order_transitions`, `store_access` (a read model of stores-service's memberships from `MerchantMemberChanged`, ADR 0008; not the source of truth); **checkout intake, placement and store accept/reject built** — PlaceCheckout consumed (listener off until the go-live gates, D1), orders placed, the stock saga to CONFIRMED with reserve timeout and confirm/release re-send; then auto-accept or the store's accept/reject over REST (`/v1/order/merchants/{merchantId}/stores/{storeId}/orders`, `integration.md`; a user token and a `store_access` check on every call, the caller recorded on staff decisions) with the 5-minute deadline job; the `orders` row carries the acceptance snapshot and decision (V4; their CHECKs V5); cancel, delivery not built) | Checkout placement and the order saga: one order per store, line snapshots, stock commands (ADR 0006), accept/reject, mock delivery partner, COD reconciliation (ADR 0007) | inventory's stock command consumers (ADR 0006), `OrderId` in oms-core |
 | Edge (`oms-gateway`, port 8078; ADR 0009) | The only edge: routes, sign-in and the account actions, the session of staff and customers in Redis (cookie, CSRF), the tokens kept server-side and relayed, the per-address limits (BR-USR-10), the audit (BR-USR-12); no domain model, no business data | none yet |
 | Promotion (`promotion-service`) | Pricing rules / discounts | Empty `PromotionServiceClient` |
