@@ -6,6 +6,7 @@
 
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
+| internal (hidden) | POST | `/internal/v1/inventory/availability` | `AvailabilityInternalController#availability` |
 | internal (hidden) | POST | `/internal/v1/inventory/inventories` | `InventoryInternalController#create` |
 | public | GET | `/v1/inventory/inventories/products/{productId}` | `InventoryController#getAllProductInventory` |
 | public | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{inventoryId}` | `StoreInventoryController#get` |
@@ -61,6 +62,7 @@ Contract check: all 6 events that `architecture/contracts/events/` attributes to
 - `ConfirmStockReservationUseCase`
 - `CreateInventoryUseCase`
 - `ExpireStockReservationUseCase`
+- `GetAvailabilityUseCase`
 - `GetStockMovementsUseCase`
 - `LoadInventoryUseCase`
 - `ReleaseStockReservationUseCase`

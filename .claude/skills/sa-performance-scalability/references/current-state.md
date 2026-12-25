@@ -6,7 +6,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 **Database access**
-- Hikari pool **10** connections per service (`spring.datasource.hikari.maximum-pool-size`, both `application.yaml`).
+- Hikari pool (`spring.datasource.hikari.maximum-pool-size`): stores-service and customer-service 10, inventory-service 14, order-service 20. Together they must fit Postgres' `max_connections` (open question 92).
 - `open-in-view: false`, `hibernate.default_batch_fetch_size: 50`, `jdbc.batch_size: 50`, `in_clause_parameter_padding: true`.
 - `show_sql: true` is set in both services. It prints every SQL statement to stdout, bypassing the logger. It is noise and a cost under load.
 - `StoreProductEntity` collections use `@BatchSize(50)`, and `SpringDataStoreRepository` uses an `@EntityGraph` for address/config/businessHours. Both avoid N+1.
@@ -31,7 +31,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Kafka**
 - `ProductCreatedConsumer` uses the default listener concurrency of 1. Throughput is bounded by the number of partitions × consumer instances.
-- The stock command listeners (inventory-service) set `max.poll.records=5` and take their concurrency from `app.kafka.stock-commands.concurrency` (default 1). Two rules to reuse: (1) bound one poll below `max.poll.interval.ms` — records × (pool wait + transaction timeout) + the longest backoff, here 5 × 31 s + 60 s = 215 s < 300 s; the pool's connection wait counts **per record** and lies outside the transaction timeout; (2) every listener thread can hold a connection: `3 × concurrency + 4` (catalog listeners, members listener, expiry) must stay below the Hikari pool (10), which also serves REST and the health check. With concurrency 1 a record being retried delays the other partitions of its topic on that instance.
+- The stock command listeners (inventory-service) set `max.poll.records=5` and take their concurrency from `app.kafka.stock-commands.concurrency` (default 1). Two rules to reuse: (1) bound one poll below `max.poll.interval.ms` — records × (pool wait + transaction timeout + `socketTimeout` + 1 s margin) + the longest backoff, here 5 × (20 + 10 + 15 + 1) s + 60 s = 290 s < 300 s; the pool's connection wait counts **per record** and lies outside the transaction timeout; (2) every listener thread can hold a connection: `3 × concurrency + 4` (catalog listeners, members listener, expiry) + 4 (cart reads) + 3 (other REST, health check) must fit the Hikari pool (14); `ConnectionBudgetCheck` warns at startup. With concurrency 1 a record being retried delays the other partitions of its topic on that instance.
 
 ## Known gaps
 - Unbounded `pageSize` on product search.

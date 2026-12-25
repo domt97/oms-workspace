@@ -40,6 +40,7 @@ where the change starts. Source of truth is the code in `repos/`; update this fi
 
 **Consumes:** `ProductCreated` and `ProductUpdated` (Kafka) → create missing SKUs and set inventory status, through a per-product version gate (`product_catalog_versions`); failures to `<topic>.DLT`; reservation-expire tick (EventBridge → SQS) → expires overdue reservations; the stock commands `ReserveStock`, `ConfirmStockReservation`, `ReleaseStockReservation` (Kafka, ADR 0006; `ReserveStockConsumer`, `ConfirmStockReservationConsumer`, `ReleaseStockReservationConsumer`; failures to `<topic>.DLT`; sent by order-service); `MerchantMemberChanged` (Kafka, ADR 0008) → the membership copy.
 **Publishes:** the stock replies through `outbox_events` (V5; rows inserted and deleted in the same transaction, published by Debezium from the WAL; connector `inventory-outbox-cdc`): `StockReserved`, `StockReservationRejected`, `StockReservationConfirmed`, `StockReservationConfirmationFailed`, `StockReservationReleased`, `StockReservationExpired`. Also in DB `inventory`, owned by the connector setup and not by Flyway: table `debezium_heartbeat` (heartbeat rows only, no merchant data).
+**Internal API:** `POST /internal/v1/inventory/availability` for cart-service (read-only: can the items of up to 10 stores be bought now, 0..99; no caller yet) and `POST /internal/v1/inventory/inventories` for support. Details: `integration.md`.
 
 ## Identity — `auth-service` (ADR 0009)
 
