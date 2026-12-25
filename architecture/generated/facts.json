@@ -74,6 +74,61 @@
     ],
     "use_cases": []
   },
+  "customer-service": {
+    "aggregates": [
+      "CustomerName",
+      "CustomerProfile",
+      "PhoneNumber",
+      "ProfileRevision"
+    ],
+    "branch": "develop",
+    "contract_events": [],
+    "contract_events_missing": [],
+    "listeners": [],
+    "migrations": {
+      "latest": "V1__customers.sql",
+      "tables": [
+        {
+          "created_in": "V1__customers.sql",
+          "table": "customers"
+        }
+      ]
+    },
+    "outbound_clients": [],
+    "published_events": [],
+    "published_without_contract": [],
+    "rest": [
+      {
+        "file": "customer-service/src/main/java/com/dotran/oms/customer/infrastructure/rest/api/CustomerProfileController.java",
+        "handler": "CustomerProfileController#delete",
+        "hidden": false,
+        "method": "DELETE",
+        "path": "/v1/customer/me",
+        "visibility": "public"
+      },
+      {
+        "file": "customer-service/src/main/java/com/dotran/oms/customer/infrastructure/rest/api/CustomerProfileController.java",
+        "handler": "CustomerProfileController#get",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/customer/me",
+        "visibility": "public"
+      },
+      {
+        "file": "customer-service/src/main/java/com/dotran/oms/customer/infrastructure/rest/api/CustomerProfileController.java",
+        "handler": "CustomerProfileController#save",
+        "hidden": false,
+        "method": "PUT",
+        "path": "/v1/customer/me",
+        "visibility": "public"
+      }
+    ],
+    "use_cases": [
+      "DeleteProfileUseCase",
+      "GetProfileUseCase",
+      "SaveProfileUseCase"
+    ]
+  },
   "development": {
     "branch": "master",
     "compose_services": [
@@ -392,22 +447,6 @@
         "visibility": "public"
       },
       {
-        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StockMovementController.java",
-        "handler": "StockMovementController#getStockMovements",
-        "hidden": false,
-        "method": "GET",
-        "path": "/v1/inventory/inventories/stock-movements/{inventoryId}",
-        "visibility": "public"
-      },
-      {
-        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/InventoryController.java",
-        "handler": "InventoryController#adjustStock",
-        "hidden": false,
-        "method": "POST",
-        "path": "/v1/inventory/inventories/{inventoryId}",
-        "visibility": "public"
-      },
-      {
         "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/api/StoreInventoryController.java",
         "handler": "StoreInventoryController#get",
         "hidden": false,
@@ -565,7 +604,7 @@
         "PriceRange"
       ]
     },
-    "version": "1.3.0"
+    "version": "1.3.1"
   },
   "oms-gateway": {
     "aggregates": [],
@@ -1288,7 +1327,7 @@
     "contract_events_missing": [],
     "listeners": [],
     "migrations": {
-      "latest": "V14__merchant_members_merchant_index.sql",
+      "latest": "V16__clear_store_owner_id.sql",
       "tables": [
         {
           "created_in": "V13__merchant_invitations.sql",
@@ -1305,6 +1344,10 @@
         {
           "created_in": "V12__merchant_members.sql",
           "table": "merchant_members"
+        },
+        {
+          "created_in": "V15__merchant_registration_counters.sql",
+          "table": "merchant_registration_counters"
         },
         {
           "created_in": "V1__init_store_tables.sql",

@@ -55,12 +55,13 @@
 
 Contract check: all 3 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V14__merchant_members_merchant_index.sql`)
+## Database tables (latest migration: `V16__clear_store_owner_id.sql`)
 
 - `merchant_invitation_stores` (created in V13__merchant_invitations.sql)
 - `merchant_invitations` (created in V13__merchant_invitations.sql)
 - `merchant_member_stores` (created in V12__merchant_members.sql)
 - `merchant_members` (created in V12__merchant_members.sql)
+- `merchant_registration_counters` (created in V15__merchant_registration_counters.sql)
 - `merchants` (created in V1__init_store_tables.sql)
 - `outbox_events` (created in V7__add_outbox_events_table.sql)
 - `product_collections` (created in V6__add_store_product_collection_tables.sql)

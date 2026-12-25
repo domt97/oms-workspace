@@ -19,10 +19,10 @@ user-invocable: false
    - `@Valid` on every body, with constraints on every field;
    - bounds on query params (`@Max` page size, an allow-list for `sortBy`);
    - invalid input → 400, never 500.
-   - Exception: a secret in the body (a password, an invitation code) gets no Bean Validation, because Spring's
+   - Exception: a secret or personal data in the body (a password, an invitation code, a name or phone) gets no Bean Validation, because Spring's
      DEBUG lines print a failed constraint's rejected value; check it in the domain or use case and answer 400 (422 for a
      rule the value breaks, e.g. the password rule) without echoing it (stores' invitation code,
-     auth-service, ADR 0009).
+     auth-service, ADR 0009; customer-service, ADR 0010).
    - Business rule violations come from the domain as `BusinessException` → 422.
 5. **Status codes**:
 

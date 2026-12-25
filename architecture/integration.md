@@ -136,6 +136,40 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 | POST | `/users/{userId}/sessions/sign-out` (sign out everywhere) | `{}` | 204, every session of the user ended (also for an account outside `staff`: nothing is done); 400 (`userId` not a lower-case UUID); 503 AUTH_UNAVAILABLE |
 | POST | `/users/{userId}/password` (change password) | `{currentPassword, newPassword}` + header `X-Oms-Client-Ip` | 200 `{outcome: CHANGED, otherSessionsSignedOut, accessToken, accessExpiresIn, refreshToken, refreshExpiresIn}` (the gateway swaps in the new tokens) or `{outcome: CHANGED_SIGNED_OUT, otherSessionsSignedOut}` (no tokens: the gateway deletes the session). `otherSessionsSignedOut: false`, with either outcome, means other sessions may still be open: the user is told and offered sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 422 CURRENT_PASSWORD_INVALID (also an account Keycloak refuses the grant for: locked for a while, disabled), 422 PASSWORD_POLICY (BR-USR-09, also the last 3 passwords), 429 RATE_LIMITED + `Retry-After` (the sign-in counter), 503 AUTH_UNAVAILABLE; **not changed, session deleted:** 401 SESSION_ENDED (not staff or a platform admin). **Anything else** — 503 PASSWORD_CHANGE_UNKNOWN, a 500, no answer — may have changed it: the gateway deletes the session. The four answers given before the controller runs (401 UNAUTHENTICATED and 403 FORBIDDEN on the gateway's own token, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE) also mean not changed: the gateway keeps the session and answers 503. auth-service pins all ten "not changed" answers (the six of the use case and the four before the controller) in `AuthControllerSliceTest.changePasswordAllowList`. One change at a time per user is the gateway's lease: auth-service does not serialise changes |
 
+## REST — customer-service (`:8098`, prefix `/v1/customer`)
+
+The customer's own profile (ADR 0010), with the user's token; the customer is always the token's `sub`. Planned, not built:
+the route `/v1/customer/**` in oms-gateway, so nothing outside reaches it yet, and the profile page in oms-web.
+
+| Method | Path | Request | Answers |
+|--------|------|---------|---------|
+| GET | `/v1/customer/me` | – | 200 `{customerId, name, phone, revision}`; 404 `CUSTOMER_PROFILE_NOT_FOUND` |
+| PUT | `/v1/customer/me` | `{name, phone, revision?}` | 201 created; 200 updated, or nothing to change; 404 `CUSTOMER_PROFILE_NOT_FOUND`; 409 `PROFILE_CHANGED`; 409 `SIGNED_IN_USER_CHANGED` |
+| DELETE | `/v1/customer/me` | – | 204, also when there is none; 409 `SIGNED_IN_USER_CHANGED` |
+
+- **Order of the answers:** 415 or 413 (PUT) → 401 → 403 → 400 → the call's own answers (for PUT see below).
+- **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID; 503
+  `CUSTOMER_BUSY` + `Retry-After: 1` when the database is busy or not reachable (the write may have been saved; repeating
+  the same call is safe); 503 `AUTH_UNAVAILABLE` + `Retry-After` when no signing key can be loaded.
+- **PUT:** 415 `UNSUPPORTED_MEDIA_TYPE` unless the body is JSON, 413 `PAYLOAD_TOO_LARGE` above 4 KB.
+- **400** has the code `VALIDATION_FAILED`. Its `errors[]` is text for display, never to be parsed: the web form checks the
+  fields itself. A number or boolean where text belongs is a 400 too.
+- **`X-Expected-User`** (PUT and DELETE): the user the page was loaded for, i.e. `customerId` of the GET, or `userId` of
+  `/auth/me` when there is no profile yet. Missing or not a UUID → 400. Only compared with the token's user; the write uses
+  the token's.
+- **Fields** (400, never repeating the value): `name` 1–255 code points, not blank, no NUL or unpaired surrogate, so it
+  always passes as `recipientName` (BR-ORD-15). `phone` in E.164 only: `+`, then 8 to 15 digits, the first not 0. The client
+  turns a national number (`0901…`) into that form, because it knows the shopper's country and the service does not
+  (BR-MER-01).
+- **`revision`** is opaque, made by the server, new on every write and never reused. Absent or null = the client saw no profile; a
+  malformed text counts as old.
+- **PUT, in this order:** 400 → 409 `SIGNED_IN_USER_CHANGED` → no profile: 201 without a `revision`, 404 with one → the
+  stored content equals the sent one: 200, nothing written, whatever the `revision` (so a retry after a lost answer is
+  harmless) → missing or old `revision`: 409 `PROFILE_CHANGED` → 200 updated.
+  When another write gets in between (the update changes no row), the service reads again and applies the same order.
+- **201 and 200 answer the profile as GET does**, with the current `revision`, also when nothing was written. `name` is
+  stored exactly as sent, never trimmed, so a repeated PUT always matches.
+
 ## Planned synchronous calls (Cart + Order MVP, ADR 0007)
 
 | From | To | Call | Purpose |
@@ -207,40 +241,7 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 While a password change runs, another request of that user can get 503 `AUTH_UNAVAILABLE` + `Retry-After: 2`; one sent
 with the cookie from before the change gets 401 after it: repeat it once with the new cookie.
 
-### Planned: customer-service (ADR 0010, not built)
-
-Through oms-gateway (`/v1/customer/**`), with the user's token; the customer is always the token's `sub`.
-
-| Method | Path | Request | Answers |
-|--------|------|---------|---------|
-| GET | `/v1/customer/me` | – | 200 `{customerId, name, phone, revision}`; 404 `CUSTOMER_PROFILE_NOT_FOUND` |
-| PUT | `/v1/customer/me` | `{name, phone, revision?}` | 201 created; 200 updated, or nothing to change; 404 `CUSTOMER_PROFILE_NOT_FOUND`; 409 `PROFILE_CHANGED`; 409 `SIGNED_IN_USER_CHANGED` |
-| DELETE | `/v1/customer/me` | – | 204, also when there is none; 409 `SIGNED_IN_USER_CHANGED` |
-
-- **Order of the answers:** 415 or 413 (PUT) → 401 → 403 → 400 → the call's own answers (for PUT see below).
-- **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID; 503
-  `CUSTOMER_BUSY` + `Retry-After: 1` when the database is busy or not reachable (the write may have been saved; repeating
-  the same call is safe); 503 `AUTH_UNAVAILABLE` + `Retry-After` when no signing key can be loaded.
-- **PUT:** 415 `UNSUPPORTED_MEDIA_TYPE` unless the body is JSON, 413 `PAYLOAD_TOO_LARGE` above 4 KB.
-- **400** has the code `VALIDATION_FAILED`. Its `errors[]` is text for display, never to be parsed: the web form checks the
-  fields itself. A number or boolean where text belongs is a 400 too.
-- **`X-Expected-User`** (PUT and DELETE): the user the page was loaded for, i.e. `customerId` of the GET, or `userId` of
-  `/auth/me` when there is no profile yet. Missing or not a UUID → 400. Only compared with the token's user; the write uses
-  the token's.
-- **Fields** (400, never repeating the value): `name` 1–255 code points, not blank, no NUL or unpaired surrogate, so it
-  always passes as `recipientName` (BR-ORD-15). `phone` in E.164 only: `+`, then 8 to 15 digits, the first not 0. The client
-  turns a national number (`0901…`) into that form, because it knows the shopper's country and the service does not
-  (BR-MER-01).
-- **`revision`** is opaque, made by the server, new on every write and never reused. Absent or null = the client saw no profile; a
-  malformed text counts as old.
-- **PUT, in this order:** 400 → 409 `SIGNED_IN_USER_CHANGED` → no profile: 201 without a `revision`, 404 with one → the
-  stored content equals the sent one: 200, nothing written, whatever the `revision` (so a retry after a lost answer is
-  harmless) → missing or old `revision`: 409 `PROFILE_CHANGED` → 200 updated.
-  When another write gets in between (the update changes no row), the service reads again and applies the same order.
-- **201 and 200 answer the profile as GET does**, with the current `revision`, also when nothing was written. `name` is
-  stored exactly as sent, never trimmed, so a repeated PUT always matches.
-
-Also planned: 400 on `POST /auth/sign-up` for a handle without a letter (BR-USR-08).
+Planned (ADR 0010): 400 on `POST /auth/sign-up` for a handle without a letter (BR-USR-08).
 
 ## Front-end consumers
 

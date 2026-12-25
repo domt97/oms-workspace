@@ -75,6 +75,23 @@ server:
             self.assertEqual([], extract_facts.extract_gateway_routes(Path(tmp)))
 
 
+class RestTest(unittest.TestCase):
+    def test_a_description_with_brackets_is_not_the_handler(self) -> None:
+        code = '''@RestController
+@RequestMapping("/v1/demo/me")
+public class DemoController {
+    @PutMapping
+    @Operation(summary = "Save", description = "200 \\"saved; "
+            + "409 CHANGED or OTHER_USER (nothing written)")
+    public ResponseEntity<DemoResponse> save(@RequestBody DemoRequest request) {
+    }
+}'''
+        root = Path("/repos")
+        [rest] = extract_facts.extract_rest(root / "demo/DemoController.java", root, code)
+        self.assertEqual(("PUT", "/v1/demo/me", "DemoController#save"),
+                         (rest["method"], rest["path"], rest["handler"]))
+
+
 class PublishedEventsTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

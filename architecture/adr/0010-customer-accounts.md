@@ -1,6 +1,6 @@
 # ADR 0010 — Customer accounts: the staff login, plus a profile in customer-service
 
-Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Built: steps 1 to 3 of the *Rollout*.
+Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Built: steps 1 to 5 of the *Rollout*.
 Builds on ADR 0008 (identity) and ADR 0009 (sign-in through oms-gateway and auth-service), and extends the go-live gate
 D1 of ADR 0007. Rules: BR-USR-02, 07, 08, 10, 14..18, BR-MER-11, BR-ORD-15. Flow: `flows/customer-accounts.md`.
 
@@ -66,6 +66,8 @@ It does not cover the ways below, which customer-service closes itself:
   and the values bound to a statement.
 - Every database connection, Flyway's included, sets `logServerErrorDetail=false`: a constraint error otherwise quotes the
   whole row.
+
+The full list, with the ways found while building it, is in customer-service's `CLAUDE.md`.
 
 **No events yet.** The first consumer (cart-service, on a deleted profile) brings the first event.
 

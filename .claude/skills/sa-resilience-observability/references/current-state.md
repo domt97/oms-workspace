@@ -19,6 +19,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Observability**
 - **auth-service**: Actuator (health, metrics) on the management port 9088, Micrometer counters and timers (`auth.*`, the resilience4j breaker states, Tomcat threads), alerts listed in its `CLAUDE.md`; Keycloak calls bounded by a per-request deadline (JDK `HttpClient`, the response cancelled at the deadline), four circuit breakers (sign-in reads only its two; sign-up has its own, sign out everywhere and the password reset share one), Redis with 200 ms command and 500 ms connect timeouts and fail-open; graceful shutdown of its session-end pool.
+- **customer-service**: Actuator (health, metrics) on the management port 9098; `customer.security.denied`, `customer.profile.conflict` and the signing-key gauge; busy or unreachable database → 503 `CUSTOMER_BUSY` + `Retry-After` (pool wait 3 s, transaction 5 s, `socketTimeout` 30 s); graceful shutdown; alerts listed in its `CLAUDE.md`.
 - **stores-service**: Actuator (health, metrics) on the management port 9048; counters for refused calls, busy members and the merchant limit (`store.security.denied`, `store.access.denied`, `store.member.busy`, `store.merchant.limit_reached`) and the signing-key gauge; no business or latency alerts, no liveness or readiness groups.
 - **inventory-service**: Actuator (health, metrics) on the management port 9058; counters for the membership copy (`inventory.access.projection.*`), refusals (`inventory.access.denied`, `inventory.security.denied`) and failed signing-key fetches, none for stock; no liveness or readiness groups. No service has tracing.
 - Logging:
@@ -29,7 +30,7 @@ open-question number is not yet in `architecture/open-questions.md`.
   - user-controlled text in log lines (query names/values, header values, the `logError` message argument, the Kafka DLT line) goes through `LogSanitizer.escape`; stack traces still print raw exception messages (logging 4xx without a stack trace, open question 47, would remove most of them).
 - `GlobalExceptionHandler.logError` logs handled exceptions at ERROR with a stack trace, including 404 and 400 (open question 47). Real errors drown in client mistakes. A failed `@Valid` is one WARN line with field and rule from oms-core 1.3.1 on; a service on 1.3.0 still logs the rejected value, unless it overrides the method (inventory-service, order-service).
 - `hibernate.show_sql: true` prints all SQL to stdout.
-- stores-service and inventory-service have no `server.shutdown: graceful`; consumers and in-flight requests are cut on stop (auth-service has it).
+- stores-service and inventory-service have no `server.shutdown: graceful`; consumers and in-flight requests are cut on stop (auth-service and customer-service have it).
 
 ## Known gaps
 - Outbound `X-Request-Id`: only order-service's `order-quote` client sends it (oms-core `RequestIdClientInterceptor`); stores-service's clients are interfaces without an adapter.

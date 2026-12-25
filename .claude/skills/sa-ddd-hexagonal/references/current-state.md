@@ -5,7 +5,7 @@ a line, check it against `architecture/generated/<service>.md` and the code — 
 open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today
-- **One bounded context per repo**: Store (`stores-service`), Inventory (`inventory-service`); Order and Promotion are planned. Each owns its own Postgres database — no cross-DB reads (workspace `CLAUDE.md`, rule 1).
+- **One bounded context per repo**: Store (`stores-service`), Inventory (`inventory-service`), Order (`order-service`), Customer (`customer-service`); Cart and Promotion are planned. Each owns its own Postgres database — no cross-DB reads (workspace `CLAUDE.md`, rule 1).
 - **Layers** in every service (`com.dotran.oms.<context>`):
   - `domain/` — pure Java: `model`, `valueobject`, `enums`, `event`, `exception`. No Spring, JPA or Kafka; Lombok (`@Builder`, `@Getter`) is the accepted exception.
   - `application/` — `usecase/` (inbound ports, `XxxUseCase`), `service/` (`@UseCase` impl, `@Transactional`), `repository/` and `client/` (outbound ports), `command/` (`XxxCmd`), `dto/`, `mapper/`.
@@ -16,4 +16,3 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## Known gaps
 - `AggregateRoot` is only a marker; aggregates do not collect domain events — integration events are built in the application layer (`OutboxEventHelper`).
-- Order context does not exist yet; `OrderId`/`OrderItemId` already live in `oms-core`.
