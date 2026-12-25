@@ -12,6 +12,9 @@
 | POST | `/auth/password` | oms-gateway | `AccountController#changePassword` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-out-everywhere` | oms-gateway | `AccountController#signOutEverywhere` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-up` | oms-gateway | `AccountController#signUp` | oms-web/src/adapters/http/auth/authService.ts |
+| DELETE | `/v1/customer/me` | customer-service | `CustomerProfileController#delete` | oms-web/src/adapters/http/customer/customerService.ts |
+| GET | `/v1/customer/me` | customer-service | `CustomerProfileController#get` | oms-web/src/adapters/http/customer/customerService.ts |
+| PUT | `/v1/customer/me` | customer-service | `CustomerProfileController#save` | oms-web/src/adapters/http/customer/customerService.ts |
 | GET | `/v1/inventory/inventories/products/{productId}` | inventory-service | `InventoryController#getAllProductInventory` | oms-web/src/adapters/http/inventory/inventoryService.ts |
 | POST | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-adjustments` | inventory-service | `StoreInventoryController#adjust` | oms-web/src/adapters/http/inventory/inventoryService.ts |
 | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-movements` | inventory-service | `StoreInventoryController#movements` | oms-web/src/adapters/http/inventory/inventoryService.ts |
@@ -52,7 +55,7 @@
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/products/{productId}` | stores-service | `StoreProductController#update` | oms-web/src/adapters/http/stores/storesService.ts |
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/reopen` | stores-service | `StoreController#reopenStore` | oms-web/src/adapters/http/stores/storesService.ts |
 
-Endpoint check: all 45 calls match an endpoint of a service (method and path shape).
+Endpoint check: all 48 calls match an endpoint of a service (method and path shape).
 
 ## Ports (`src/ports/index.ts`)
 
@@ -69,8 +72,8 @@ Endpoint check: all 45 calls match an endpoint of a service (method and path sha
 - `OrderPort`
 - `ProductImportPort`
 - `ProductPort`
+- `ProfilePort`
 - `SellerWorkspacePort`
-- `SessionPort`
 - `ShopDirectoryPort`
 - `ShopperStockPort`
 - `StoreOrderPort`

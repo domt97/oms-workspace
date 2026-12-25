@@ -774,6 +774,30 @@
         "visibility": "public"
       },
       {
+        "file": "oms-web/src/adapters/http/customer/customerService.ts",
+        "handler": "CustomerProfileController#delete",
+        "method": "DELETE",
+        "path": "/v1/customer/me",
+        "service": "customer-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/customer/customerService.ts",
+        "handler": "CustomerProfileController#get",
+        "method": "GET",
+        "path": "/v1/customer/me",
+        "service": "customer-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/customer/customerService.ts",
+        "handler": "CustomerProfileController#save",
+        "method": "PUT",
+        "path": "/v1/customer/me",
+        "service": "customer-service",
+        "visibility": "public"
+      },
+      {
         "file": "oms-web/src/adapters/http/inventory/inventoryService.ts",
         "handler": "InventoryController#getAllProductInventory",
         "method": "GET",
@@ -1102,8 +1126,8 @@
       "OrderPort",
       "ProductImportPort",
       "ProductPort",
+      "ProfilePort",
       "SellerWorkspacePort",
-      "SessionPort",
       "ShopDirectoryPort",
       "ShopperStockPort",
       "StoreOrderPort",
