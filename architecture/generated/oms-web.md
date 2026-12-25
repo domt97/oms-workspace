@@ -12,6 +12,12 @@
 | POST | `/auth/password` | oms-gateway | `AccountController#changePassword` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-out-everywhere` | oms-gateway | `AccountController#signOutEverywhere` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-up` | oms-gateway | `AccountController#signUp` | oms-web/src/adapters/http/auth/authService.ts |
+| GET | `/v1/cart/me` | cart-service | `CartController#get` | oms-web/src/adapters/http/cart/cartService.ts |
+| POST | `/v1/cart/me/clear` | cart-service | `CartController#clear` | oms-web/src/adapters/http/cart/cartService.ts |
+| POST | `/v1/cart/me/lines` | cart-service | `CartController#add` | oms-web/src/adapters/http/cart/cartService.ts |
+| DELETE | `/v1/cart/me/lines/{lineId}` | cart-service | `CartController#remove` | oms-web/src/adapters/http/cart/cartService.ts |
+| PUT | `/v1/cart/me/lines/{lineId}` | cart-service | `CartController#setQuantity` | oms-web/src/adapters/http/cart/cartService.ts |
+| GET | `/v1/cart/me/summary` | cart-service | `CartController#summary` | oms-web/src/adapters/http/cart/cartService.ts |
 | DELETE | `/v1/customer/me` | customer-service | `CustomerProfileController#delete` | oms-web/src/adapters/http/customer/customerService.ts |
 | GET | `/v1/customer/me` | customer-service | `CustomerProfileController#get` | oms-web/src/adapters/http/customer/customerService.ts |
 | PUT | `/v1/customer/me` | customer-service | `CustomerProfileController#save` | oms-web/src/adapters/http/customer/customerService.ts |
@@ -55,7 +61,7 @@
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/products/{productId}` | stores-service | `StoreProductController#update` | oms-web/src/adapters/http/stores/storesService.ts |
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/reopen` | stores-service | `StoreController#reopenStore` | oms-web/src/adapters/http/stores/storesService.ts |
 
-Endpoint check: all 48 calls match an endpoint of a service (method and path shape).
+Endpoint check: all 54 calls match an endpoint of a service (method and path shape).
 
 ## Ports (`src/ports/index.ts`)
 

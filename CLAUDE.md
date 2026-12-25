@@ -14,7 +14,7 @@ this workspace holds the cross-repo knowledge and clones every repo into `repos/
 | `order-service` | `repos/order-service` | Order context (ADR 0007): checkout intake and placement, one order per store, the stock saga with inventory (ADR 0006), store accept/reject. `PlaceCheckout` off until the go-live gates (D1). | 8068 |
 | `oms-core` | `repos/oms-core` | Shared kernel, published to GitHub Packages by version (services pin `coreVersion`; composite build locally, ADR 0005): typed IDs, `AggregateRoot`, `Money`/`Address`, exceptions, use-case and adapter annotations, security, S3, Excel import. | – |
 | `development` | `repos/development` | Local infra: docker-compose (Kafka + Debezium, Postgres 16, Redis, Keycloak, LocalStack…) and Terraform for LocalStack. | – |
-| `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls only oms-gateway (`/v1/`, `/auth/`); one sign-in for shoppers and staff. Shopper cart and orders are browser-local stand-ins. | 5173 (dev) |
+| `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls only oms-gateway (`/v1/`, `/auth/`); one sign-in for shoppers and staff. Shopper checkout and orders are browser-local stand-ins. | 5173 (dev) |
 | `auth-service` | `repos/auth-service` | Sign-in, sessions, sign-up, passwords via Keycloak, for oms-gateway only (ADR 0009); no DB. | 8088 |
 | `oms-gateway` | `repos/oms-gateway` | The only edge (ADR 0009). | 8078 |
 | `customer-service` | `repos/customer-service` | Customer profile (ADR 0010). | 8098 |

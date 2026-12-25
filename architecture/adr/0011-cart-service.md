@@ -1,9 +1,9 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
-Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 7 are built;
-oms-web (8) is not.
+Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
+part B is not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
-BR-CRT-01..07, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
+BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
 ## Context
 The shopper's cart is kept in one browser: it is gone on another device, and its checks run in the page. BR-CRT-01..06 ask for a
@@ -41,7 +41,8 @@ one to inventory-service whatever the size of the cart. A copy kept up to date b
 `ProductUpdated` carries no store status or opening hours, and stock changes too often.
 
 **Unknown is not "sold out".** A service that does not answer in time makes the fact unknown: shown as such, never as sold out, and
-not blocking. order-service makes the final check at placement (BR-ORD-02). Only adding an item needs stores-service, because
+not blocking; only an unknown price stops an order in part B (BR-CRT-08). order-service makes the final check at placement
+(BR-ORD-02). Only adding an item needs stores-service, because
 an item it does not know must not enter a cart.
 
 **The two reads are new internal batch endpoints.** `order-quote` answers one store per call and has no photo; the
@@ -86,7 +87,9 @@ Each step can be deployed alone. Steps 2 to 5 do not depend on each other.
 7. oms-gateway: the route `/v1/cart/**`.
 8. oms-web: the server cart replaces the browser's; the demo checkout empties it.
 
-**Part B** follows with gate D1 and starts with three product decisions (Q43–Q45).
+**Part B** follows with gate D1. Decided for it (2026-12-25): a changed price is confirmed again and an
+unknown one stops the order (BR-CRT-08), each item can carry a note (BR-CRT-09), and delivery must work before real
+orders open (ADR 0007, D1). The note comes with part B, not earlier: before that no store would read it.
 
 ## Consequences
 - One closed store or one sold-out item blocks the checkout of the whole cart until the shopper removes it, because a

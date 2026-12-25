@@ -900,6 +900,54 @@
         "visibility": "public"
       },
       {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#get",
+        "method": "GET",
+        "path": "/v1/cart/me",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#clear",
+        "method": "POST",
+        "path": "/v1/cart/me/clear",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#add",
+        "method": "POST",
+        "path": "/v1/cart/me/lines",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#remove",
+        "method": "DELETE",
+        "path": "/v1/cart/me/lines/{lineId}",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#setQuantity",
+        "method": "PUT",
+        "path": "/v1/cart/me/lines/{lineId}",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
+        "file": "oms-web/src/adapters/http/cart/cartService.ts",
+        "handler": "CartController#summary",
+        "method": "GET",
+        "path": "/v1/cart/me/summary",
+        "service": "cart-service",
+        "visibility": "public"
+      },
+      {
         "file": "oms-web/src/adapters/http/customer/customerService.ts",
         "handler": "CustomerProfileController#delete",
         "method": "DELETE",
