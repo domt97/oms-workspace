@@ -42,7 +42,8 @@ cart_version)`, with a content hash and a status. The hash covers `customerId`, 
 stores and lines sorted by id), never `eventId`, `occurredAt` or `requestedAt`, so a re-send of the same command matches.
 Every path that decides the outcome **inserts or finds that row**:
 - *placement:* the handler first reads the key. Same hash → re-publish the stored outcome (nothing while `PENDING`).
-  Different hash → `CheckoutRejected{CONTENT_MISMATCH}`; the stored checkout is untouched. No row → if `requestedAt`
+  Different hash → `CheckoutRejected{CONTENT_MISMATCH}`; the stored checkout is untouched (an `EXPIRED` row is answered before the hash
+  is compared, see *Amendments*). No row → if `requestedAt`
   is older than **10 minutes** (shorter than the 15-minute hold, BR-INV-02), insert the row as `STALE`
   (`ON CONFLICT DO NOTHING`; on 0 rows re-read it) and reply with the stored outcome; otherwise run the stores-service calls (outside any transaction).
   **A pre-reserve rejection is stored too** (decided 2026-11-16): any failed check inserts the row as `REJECTED` with its
@@ -61,7 +62,7 @@ Every path that decides the outcome **inserts or finds that row**:
   unlock: the job asks again (every minute, then every 5 minutes) and alerts after 15 minutes.
 - Because placement and expiry both insert under the same unique key, **exactly one of them wins**, whatever the clocks
   or transaction durations. A copy of the command that arrives later finds the `EXPIRED` or `STALE` row and only
-  re-publishes it; the cart ignores it (its version has moved on).
+  re-publishes it; the cart ignores it (its version has moved on), unless it missed the expire answer: then this reply unlocks it.
 - cart-service **ignores `CONTENT_MISMATCH`** (it is not an outcome of its checkout) and alerts; the real outcome
   arrives by its own reply or through `by-key/expire`.
 - The insert runs with `SET LOCAL lock_timeout` and `statement_timeout`.
@@ -119,9 +120,16 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Not yet, decided 2026-12-25:* cart-service refuses a checkout while a price differs from the one shown or cannot be read
   (BR-CRT-08), and each line of `PlaceCheckout` carries the shopper's optional note, kept on the order line (BR-CRT-09).
-  The schema gets the field with that change. order-service must read it before cart-service sends it: it ignores unknown
+  order-service must read it before cart-service sends it: it ignores unknown
   fields, so the note would be lost without an error. The note joins the content hash, which names each line field, and
   changing a note raises the cart version; otherwise the same key with another note would count as the same content (BR-ORD-05).
+- *Expired checkouts (design, 2026-12-25; not built):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
+  content hash is compared. `by-key/expire` knows only the key, so such a row has no content hash and no `causation_id`; compared first,
+  every late copy would be answered `CONTENT_MISMATCH` and raise a false alert. All other rows keep both.
+- *Delivery quotes (design, 2026-12-25; not built):* a quote belongs to one customer, merchant and store and is kept 24 hours, without the address it was asked for. At placement order-service asks
+  the partner again for the real address and compares. A quote that is unknown, gone, or of another customer or store is never trusted: the shown fee
+  is then not known, so the checkout is rejected with `DELIVERY_FEE_CHANGED` and the current fee, and the client reads the cart again and asks for new quotes. After more than
+  24 hours on one page the shopper therefore confirms once more, also when the fee is the same.
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
 

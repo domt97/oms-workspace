@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PlaceCheckout",
-  "description": "Command (ADR 0007). Sent by cart-service through its outbox in the transaction that sets the cart CHECKING_OUT (topic = this name, key = cartId). Consumed by order-service (group order-place-checkout). Carries no prices: order-service re-prices from stores-service (BR-ORD-03). Answered by CheckoutPlaced or CheckoutRejected. The same cartId + cartVersion with the same content re-publishes the stored outcome; with different content it is answered CONTENT_MISMATCH and the first checkout is untouched (BR-ORD-05).",
+  "description": "Command (ADR 0007). Sent by cart-service through its outbox in the transaction that sets the cart CHECKING_OUT (topic = this name, key = cartId). Consumed by order-service (group order-place-checkout). Carries no prices: order-service re-prices from stores-service (BR-ORD-03). Answered by CheckoutPlaced or CheckoutRejected. The same cartId + cartVersion with the same content re-publishes the stored outcome; with different content it is answered CONTENT_MISMATCH and the first checkout is untouched (BR-ORD-05). A key stored as EXPIRED is answered EXPIRED whatever the content (ADR 0007).",
   "type": "object",
   "required": [
     "eventId",
@@ -184,6 +184,13 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 99
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[^\\u0000]*[^\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000\\u0000][^\\u0000]*$",
+                  "description": "The shopper's note on this item (BR-CRT-09), read by the store's staff; absent when there is none. Free text that may hold personal data: never logged, never in order events. 1–100 Unicode code points, no NUL, no unpaired surrogate, not blank (whitespace as for line1): anything else is answered INVALID_REQUEST. Part of the content of the checkout key (BR-ORD-05)."
                 }
               }
             }
