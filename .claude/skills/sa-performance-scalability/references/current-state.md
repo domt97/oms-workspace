@@ -6,7 +6,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 **Database access**
-- Hikari pool (`spring.datasource.hikari.maximum-pool-size`): stores-service, customer-service and cart-service 10, inventory-service 14, order-service 20. Together they must fit Postgres' `max_connections` (open question 92).
+- Hikari pool (`spring.datasource.hikari.maximum-pool-size`): customer-service and cart-service 10, stores-service 12, inventory-service 14, order-service 20. Together they must fit Postgres' `max_connections` (open question 92).
 - `open-in-view: false`, `hibernate.default_batch_fetch_size: 50`, `jdbc.batch_size: 50`, `in_clause_parameter_padding: true`.
 - `show_sql: true` is set in both services. It prints every SQL statement to stdout, bypassing the logger. It is noise and a cost under load.
 - `StoreProductEntity` collections use `@BatchSize(50)`, and `SpringDataStoreRepository` uses an `@EntityGraph` for address/config/businessHours. Both avoid N+1.
@@ -17,7 +17,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - inventory's stock movements: the store-scoped path is a keyset page on `(created_at, id)` (at most 50, index of V8).
 
 **Bulk paths**
-- Excel import (BR-CAT-13) is bounded: `ProductExcelReader` copies the S3 object (≤ 5 MB) to a temp file and streams only the three import sheets with SAX (row caps 1,000 / 10,000 / 20,000, text and styles budgets); never `XSSFWorkbook`, which loads every cell. The write is one transaction (one Hikari connection), synchronously in the request: measured 6.5 s for a file at the limits, ~15 s for three at once (512 MB heap, ≤ 220 MB used). One import per store; server slots = heap / 128 MB − 1, at most 4 (database pool 10), waiting up to 40 s with at most 20 waiters. Crafted files at every budget: 3 at once ≤ 367 MB of a 512 MB heap.
+- Excel import (BR-CAT-13) is bounded: `ProductExcelReader` copies the S3 object (≤ 5 MB) to a temp file and streams only the three import sheets with SAX (row caps 1,000 / 10,000 / 20,000, text and styles budgets); never `XSSFWorkbook`, which loads every cell. The write is one transaction (one Hikari connection), synchronously in the request: measured 6.5 s for a file at the limits, ~15 s for three at once (512 MB heap, ≤ 220 MB used). One import per store; server slots = heap / 128 MB − 1, at most 4 (database pool 12), waiting up to 40 s with at most 20 waiters. Crafted files at every budget: 3 at once ≤ 367 MB of a 512 MB heap.
 - Reservation expiry (inventory-service#28) is the reference pattern for bounded work:
   - keyset pages `(expires_at, id)` of 500;
   - a 40 s time budget per tick;

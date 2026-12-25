@@ -700,8 +700,12 @@
         "RequestResponseLoggingFilter"
       ],
       "security": [
+        "CurrentCustomer",
+        "CurrentCustomerArgumentResolver",
         "CurrentUser",
         "CurrentUserArgumentResolver",
+        "CustomerIds",
+        "InternalAccess",
         "OmsSecurity",
         "OmsSecurityProperties",
         "SecurityDenialListener"
@@ -722,7 +726,7 @@
         "PriceRange"
       ]
     },
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "oms-gateway": {
     "aggregates": [],
@@ -1533,7 +1537,7 @@
     "contract_events_missing": [],
     "listeners": [],
     "migrations": {
-      "latest": "V17__store_business_hours_store_index.sql",
+      "latest": "V18__store_code_rule.sql",
       "tables": [
         {
           "created_in": "V13__merchant_invitations.sql",
