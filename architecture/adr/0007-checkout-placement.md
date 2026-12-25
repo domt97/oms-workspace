@@ -1,9 +1,9 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
-Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008) and 2026-12-24 (D1 gate, ADR 0010). Built in order-service: intake (pre-reserve
+Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), and 2026-12-25 (D1 gate: delivery; a price check and item notes). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
 the store's accept/reject with its deadline job. Not built: the checkout in cart-service (ADR 0011, part B), `by-key/expire`, cancel,
-delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..06, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
+delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
 ## Context
@@ -113,8 +113,15 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
   cancel, delivery quotes, `by-key/expire`, cart-service and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
-  confirmed email (ADR 0010, parts 1 and 2). Whether delivery must work first is open (Q44). cart-service is built in
-  two parts: the cart first, its checkout behind this gate (ADR 0011).
+  confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
+  `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
+  status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). cart-service is built in two
+  parts: the cart first, its checkout behind this gate (ADR 0011).
+- *Not yet, decided 2026-12-25:* cart-service refuses a checkout while a price differs from the one shown or cannot be read
+  (BR-CRT-08), and each line of `PlaceCheckout` carries the shopper's optional note, kept on the order line (BR-CRT-09).
+  The schema gets the field with that change. order-service must read it before cart-service sends it: it ignores unknown
+  fields, so the note would be lost without an error. The note joins the content hash, which names each line field, and
+  changing a note raises the cart version; otherwise the same key with another note would count as the same content (BR-ORD-05).
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
 

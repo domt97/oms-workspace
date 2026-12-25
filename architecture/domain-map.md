@@ -67,8 +67,8 @@ the identity provider.
 
 ## Cart context — `cart-service`
 
-**Owns:** the customer's cart (ADR 0011, BR-CRT-01..07). Customer-owned data: a line names the merchant of its store, but no merchant
-owns or reads a cart. Port 8108, DB `cart`. Reached through oms-gateway; oms-web does not use it yet.
+**Owns:** the customer's cart (ADR 0011, BR-CRT-01..09). Customer-owned data: a line names the merchant of its store, but no merchant
+owns or reads a cart. Port 8108, DB `cart`. Used by the storefront of oms-web, through oms-gateway.
 
 | Aggregate | Holds | Tables |
 |-----------|-------|--------|

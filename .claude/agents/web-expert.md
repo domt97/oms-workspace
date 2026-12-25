@@ -17,7 +17,7 @@ Answer the caller's question with:
 - Which backend endpoints the web calls for this feature, and through which adapter (`src/adapters/http/…`) and port
 - What a backend change breaks: path, auth, paging cap, response fields — mark **BREAKING** and name the files
 - Which layer each change belongs to (`domain`, `ports`, `adapters`, `features`, `app`, `shared`) so `npm run lint:arch` stays green
-- Whether a browser-local stand-in (the shopper's cart and orders, the seller's list of closures) is involved and what replaces it
+- Whether a browser-local stand-in (the shopper's checkout and orders, the seller's list of closures) is involved and what replaces it
 - Tests to add, and the rollout order relative to the backend (the backend serves the old form until the web has moved)
 Keep it concise: conclusions and paths, not code dumps. `npm run check` = typecheck + layer rule + tests.
 

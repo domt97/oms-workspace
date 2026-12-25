@@ -1,6 +1,6 @@
 # Flow: Cart (add, view, close)
 
-Status: **built in the services and oms-gateway** (ADR 0011, part A), not used yet: oms-web still keeps the cart in the browser. What happens at checkout:
+Status: **built** (ADR 0011, part A). The checkout page of oms-web is a demo that empties this cart; the real one:
 `checkout-placement.md`. Rules: BR-CRT-01..03, 05..07, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart
@@ -41,7 +41,7 @@ together.
 | stores-service down, slow, no free permit, or no service token | The cart with the saved names, photos and prices, marked unknown. Adding: 503, nothing written |
 | inventory-service down, slow, no free permit, or no service token | Stock unknown, never "sold out"; nothing is blocked by it |
 | cart database busy or down | 503 `CART_BUSY`; repeating the same call is safe |
-| An answer to "add" is lost | The page repeats with the same key: added once |
+| An answer to "add" is lost | The page says that it is not known; pressing again on the same page, for the same item and quantity, sends the same key: added once |
 
 ## Races
 
@@ -61,4 +61,4 @@ together.
 ## The 7 days (BR-CRT-05)
 Minh adds 3 items on 1 March and opens the cart page on 5 March: the 7 days start again. If Minh comes back on 13 March, the cart is
 empty and the page says that it was closed after 7 days. The badge with the number of items does not count as activity,
-because every page loads it. A cart that is overdue counts as closed for every call, also before the job has run.
+because the storefront loads it without the shopper opening the cart. A cart that is overdue counts as closed for every call, also before the job has run.

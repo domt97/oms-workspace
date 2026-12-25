@@ -12,7 +12,7 @@ Scope: `repos/cart-service` (and the `repos/oms-core` types it uses). The endpoi
 other services, except order-service's `QuoteReasonMapper` and `CurrencyRules`, whose rules the cart's flags follow.
 
 Start by reading `architecture/generated/cart-service.md` (extracted from code), `repos/cart-service/CLAUDE.md`, ADR 0011
-(`architecture/adr/0011-cart-service.md`), the rules BR-CRT-01..07, BR-USR-02, BR-CAT-04 and BR-ORD-04 (grep them in
+(`architecture/adr/0011-cart-service.md`), the rules BR-CRT-01..09, BR-USR-02, BR-CAT-04 and BR-ORD-04 (grep them in
 `architecture/business-rules.md`), *REST — cart-service* in `architecture/integration.md` and `architecture/flows/cart.md`. Then verify in code; code wins over docs.
 Say plainly which parts of the ADR exist in code and which do not: the checkout (part B) does not.
 
