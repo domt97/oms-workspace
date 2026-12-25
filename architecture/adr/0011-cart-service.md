@@ -1,6 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
-Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Not built.
+Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 4 are built; cart-service
+itself is not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..07, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -45,13 +46,15 @@ an item it does not know must not enter a cart.
 **The two reads are new internal batch endpoints.** `order-quote` answers one store per call and has no photo; the
 storefront's reads are anonymous and end with the public catalog (open question 34).
 
-**Each internal endpoint names its own callers.** Today one list per service covers all of `/internal`. Adding cart-service to it
-would also open `order-quote` and inventory's create endpoint. stores-service and inventory-service get one list per
-path; a path without a list is refused.
+**Each internal endpoint names its own callers.** One list per service for all of `/internal` is too wide: adding
+cart-service to it would also open `order-quote` and inventory's create endpoint. stores-service has one list per path,
+and a path without a list is refused; inventory-service gets the same with its new read.
 
 **Cart reads must never hold up stock commands.** inventory-service's listeners share one connection pool with its REST
 calls. The new read takes one of a few permits per instance before it asks for a connection, and answers 503 when
-none is free; the cart then shows the stock as unknown. stores-service limits its read in the same way.
+none is free; the cart then shows the stock as unknown. stores-service limits its read in the same way, for its
+sellers and the order quote: 4 reads at once per instance, and one more waits at most 200 ms. inventory-service's numbers
+are decided with its read, because it protects stock commands.
 
 **Adding is safe to repeat** (`Idempotency-Key`, kept 24 hours), because "add" is not idempotent by itself. Every other
 write sets a value or removes, so a repeat changes nothing.
@@ -64,13 +67,18 @@ instances share the work and no lock is needed around the job. It never touches 
 **The service-token client moves to oms-core** (1.4.0) because a second service needs it, as a plain class that a
 service creates itself: every service that uses oms-core scans `com.dotran.oms`, so a component with required settings would stop the others
 from starting. order-service keeps its own copy until its next change there.
+New in it is `retry-pause`: how long nobody asks Keycloak again after a failed fetch while no token is held (default 0, as
+in order-service). cart-service fetches on page views, so it uses 5 s, and `call-timeout` 1 s: its calls have 1.5 s, which
+leaves 0.5 s for the call itself.
 
 ## Rollout
 Each step can be deployed alone. Steps 2 to 5 do not depend on each other.
 1. oms-workspace: this ADR, the rules, the contracts.
 2. oms-core 1.4.0: `CartId`, the service-token client.
-3. development: the Keycloak client `cart-service` (audience `oms-internal`).
-4. stores-service: `cart-items` with its permits, a client list per internal path, the index of open question 66.
+3. development: the Keycloak client `cart-service` (audience `oms-internal`); auth-service: the byte-equal copy of the
+   realm file its tests use.
+4. stores-service: `cart-items` with its permits, a client list per internal path, an index on
+   `store_business_hours.store_id`.
 5. inventory-service: `availability` with its permits, a client list per internal path.
 6. cart-service, not reachable from outside yet; then its row, facts and expert agent in oms-workspace.
 7. oms-gateway: the route `/v1/cart/**`.

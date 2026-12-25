@@ -46,7 +46,7 @@ Stock commands and replies (ADR 0006, [flow](flows/order-stock-reservation.md)).
 
 ## REST — stores-service (`:8048`)
 
-Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` needs a service token (audience `oms-internal`) of the client `order-service` or `ops` (`app.security.internal-clients`; 401 without, 403 for another client). Actuator is on the management port only (9048), never routed.
+Access (ADR 0008, oms-core 1.3.0): every `/v1/store` path needs a user token (401 without or with an invalid one, 503 `AUTH_UNAVAILABLE` when no signing key is loaded) except the three storefront reads marked *public*; *admin* needs the `platform-admin` realm role from an `oms-admin` token (403 otherwise). `/internal` needs a service token (audience `oms-internal`) of a client named for that path in `app.security.internal-access`: `order-quote`: `order-service` and `ops`; `cart-items`: `cart-service` (401 without a token, 403 for another client and for a path without an entry). Actuator is on the management port only (9048), never routed.
 
 Who may use the seller endpoints (BR-USR-06; the caller is the token's user, checked against its membership on every call):
 
@@ -176,7 +176,7 @@ oms-gateway; used by the storefront of oms-web.
 | From | To | Call | Purpose |
 |------|----|------|---------|
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
-| cart-service | stores-service | `POST /internal/v1/store/cart-items` (planned, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
+| cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, no caller yet; ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
 | cart-service | inventory-service | `POST /internal/v1/inventory/availability` (planned, ADR 0011) | Whether the cart's items can be bought now. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
@@ -201,14 +201,14 @@ oms-gateway; used by the storefront of oms-web.
   tries once more), 403 (a client that is not named) and 503 `AUTH_UNAVAILABLE` (no signing key loaded) → `STORE_UNAVAILABLE`
   too, and so is a token that cannot be fetched: checkouts depend on Keycloak once the held token ends (30 s to 5 min).
 - **Callers and volume**: order-service once per store per checkout and per delivery quote (estimate: below 10 calls per
-  second in the MVP). Each call is 4 queries (merchant, store with its graph, windows, SKUs); all use an index except the
-  store's business hours, read through the graph with no index on `store_business_hours.store_id` (open question 66). A
+  second in the MVP). Each call is 4 queries (merchant, store with its graph, windows, SKUs), all by an index. A
   store with an unreadable schedule logs one WARN per call.
 
-**`cart-items`** and **`availability`** (planned; cart-service sends its own service token, audience `oms-internal`, and is the only client
-named for these two paths; it is not named for any other internal path):
-- **Request**, the same for both: `{ "stores": [{ "merchantId", "storeId", "skus": [...] }] }`, 1..10 stores, each once, and
-  1..100 codes in all (BR-CRT-07). Anything else → 400 (a caller bug). No customer id and no quantity is sent.
+**`cart-items`** (stores-service `CartItemsInternalController`, `@Hidden`) and **`availability`** (planned). cart-service sends its own
+service token, audience `oms-internal`, and is the only client named for these two paths; it is not named for any other
+internal path:
+- **Request**, the same for both: `{ "stores": [{ "merchantId", "storeId", "skus": [...] }] }`, 1..10 stores, each once and
+  each with at least one code, and 1..100 codes in all, repeated ones counted (BR-CRT-07). Anything else → 400 (a caller bug). No customer id and no quantity is sent.
 - **`cart-items` answers** `now` and, per store in request order, `merchantId`, `storeId`, `found`, `name`, `status`, `merchantStatus`,
   `currency`, `open`, `reasons` (as `order-quote`) and `skus` [{`sku`, `found`, `productId`, `productName`, `skuName`,
   `thumbnailUrl` (the product's, else its first image, else null), `price`, `currency`, `status`, `productStatus`}]. A store that is not the merchant's, or does not exist, is `found: false`
@@ -217,7 +217,9 @@ named for these two paths; it is not named for any other internal path):
   `orderable` (the row is ACTIVE), `available` (0..99, never the exact number above)}]. Rows are read by merchant, store and
   SKU, so a wrong pair is `found: false`; so is a malformed code. cart-service compares `productId` with the line's:
   another product's row counts as no stock record.
-- **Both:** read-only; 503 + `Retry-After` when no permit is free, before a database connection is asked for. 401, 403, 5xx
+- **Both:** read-only; 503 + `Retry-After` when no permit is free, before a database connection is asked for. `cart-items`:
+  4 reads at once per instance, a wait of at most 200 ms, then code `CART_ITEMS_BUSY` with `Retry-After: 1`; once a read has its
+  connection, its queries are cut off within about 2 s (500). inventory-service's numbers are decided with `availability`. 401, 403, 5xx
   or no answer in 1.5 s → the facts are unknown; cart-service does not retry within a page view.
 
 ## REST — cart-service (planned, `:8108`, prefix `/v1/cart`)

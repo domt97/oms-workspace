@@ -519,6 +519,7 @@
       ],
       "domain.id": [
         "BaseId",
+        "CartId",
         "CategoryId",
         "CustomerId",
         "EventId",
@@ -572,7 +573,10 @@
       ],
       "rest.client": [
         "RequestIdClientConfig",
-        "RequestIdClientInterceptor"
+        "RequestIdClientInterceptor",
+        "ServiceTokenClient",
+        "ServiceTokenFailureListener",
+        "ServiceTokenProperties"
       ],
       "rest.logging": [
         "MdcRequestFieldsInterceptor",
@@ -604,7 +608,7 @@
         "PriceRange"
       ]
     },
-    "version": "1.3.1"
+    "version": "1.4.0"
   },
   "oms-gateway": {
     "aggregates": [],
@@ -1359,7 +1363,7 @@
     "contract_events_missing": [],
     "listeners": [],
     "migrations": {
-      "latest": "V16__clear_store_owner_id.sql",
+      "latest": "V17__store_business_hours_store_index.sql",
       "tables": [
         {
           "created_in": "V13__merchant_invitations.sql",
@@ -1460,6 +1464,14 @@
     ],
     "published_without_contract": [],
     "rest": [
+      {
+        "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/internal/CartItemsInternalController.java",
+        "handler": "CartItemsInternalController#cartItems",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/store/cart-items",
+        "visibility": "internal"
+      },
       {
         "file": "stores-service/src/main/java/com/dotran/oms/store/infrastructure/rest/internal/OrderQuoteInternalController.java",
         "handler": "OrderQuoteInternalController#orderQuote",
@@ -1747,6 +1759,7 @@
       "CreateStoreProductUseCase",
       "CreateStoreUseCase",
       "EditMemberUseCase",
+      "GetCartItemsUseCase",
       "GetCollectionProductsUseCase",
       "GetListStoreCollectionUseCase",
       "GetMerchantUseCase",

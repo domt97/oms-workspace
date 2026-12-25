@@ -6,6 +6,7 @@
 
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
+| internal (hidden) | POST | `/internal/v1/store/cart-items` | `CartItemsInternalController#cartItems` |
 | internal (hidden) | POST | `/internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` | `OrderQuoteInternalController#orderQuote` |
 | public | POST | `/v1/store/admin/merchant-members/republish` | `AdminMemberController#republish` |
 | public | POST | `/v1/store/admin/merchants/{merchantId}/owner` | `AdminMemberController#assignOwner` |
@@ -55,7 +56,7 @@
 
 Contract check: all 3 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V16__clear_store_owner_id.sql`)
+## Database tables (latest migration: `V17__store_business_hours_store_index.sql`)
 
 - `merchant_invitation_stores` (created in V13__merchant_invitations.sql)
 - `merchant_invitations` (created in V13__merchant_invitations.sql)
@@ -106,6 +107,7 @@ Contract check: all 3 events that `architecture/contracts/events/` attributes to
 - `CreateStoreProductUseCase`
 - `CreateStoreUseCase`
 - `EditMemberUseCase`
+- `GetCartItemsUseCase`
 - `GetCollectionProductsUseCase`
 - `GetListStoreCollectionUseCase`
 - `GetMerchantUseCase`

@@ -1,6 +1,6 @@
 # Flow: Cart (add, view, close)
 
-Status: **planned** (ADR 0011, part A). oms-web keeps the cart in the browser until then. What happens at checkout:
+Status: **planned** (ADR 0011, part A); of the calls below only stores-service's `cart-items` is built. oms-web keeps the cart in the browser until then. What happens at checkout:
 `checkout-placement.md`. Rules: BR-CRT-01..03, 05..07, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart
@@ -53,7 +53,7 @@ together.
 | Two first adds at once | One live cart per customer (unique index): the loser uses the winner's cart |
 | Add against the job that closes carts | The cart row is locked: the add uses the cart, or starts a new one when it was just closed |
 | Emptying the cart while another device adds | The version differs: 409 `CART_CHANGED`, nothing removed. The page got version and lines from one statement, so it never empties a line it did not show |
-| Setting a quantity or removing a line, against emptying the cart | The cart row is locked. Emptying first: the quantity gets 404 `LINE_NOT_FOUND`, the removal 200. Emptying second: 409 `CART_CHANGED`, nothing removed |
+| Setting a quantity or removing a line, against emptying the cart | The cart row is locked. Emptying first: the quantity gets 404 `LINE_NOT_FOUND`, the removal 200. Emptying second: 409 `CART_CHANGED`, nothing removed (200 when the removal left the cart empty) |
 | Setting a quantity or removing a line, against the job | The cart row is locked. Job first: 404 or 200 as above. Job second: the cart was just used, so the job checks the time again under the lock and leaves it open |
 | Opening the cart against the job | The activity is noted only on a cart that is live and not overdue. When no row changes, the cart is read again and shown as closed |
 | Opening the cart while another device changes it | The page shows the cart before or after the change, never a mix |
