@@ -229,8 +229,8 @@ internal path:
 
 ## REST — cart-service (`:8108`, prefix `/v1/cart`)
 
-The customer's own cart (ADR 0011), with the user's token; the customer is always the token's `sub`. No caller yet: oms-gateway has no
-route to it, and oms-web still keeps the cart in the browser.
+The customer's own cart (ADR 0011), with the user's token; the customer is always the token's `sub`.
+Reached through oms-gateway; no caller yet: oms-web still keeps the cart in the browser.
 
 | Method | Path | Request | Answers |
 |--------|------|---------|---------|
@@ -243,6 +243,7 @@ route to it, and oms-web still keeps the cart in the browser.
 
 - **Order of the answers:** 415 or 413 → 401 → 403 (a `sub` that is not a UUID) → 400 `VALIDATION_FAILED` → 409
   `SIGNED_IN_USER_CHANGED` → the call's own answers; for an add: the key → the item (503, 404) → the limits (409).
+  This is cart-service's own order: through oms-gateway its CSRF, session and unavailable answers come first.
 - **Every call** can answer 503 `CART_BUSY` + `Retry-After: 1` (database busy or not reachable; a write may have been
   saved; repeating the same call is safe, an add with the same key) and 503 `AUTH_UNAVAILABLE` + `Retry-After` (no
   signing key can be loaded).
@@ -295,7 +296,7 @@ route to it, and oms-web still keeps the cart in the browser.
 
 ## REST — oms-gateway (`:8078`, the only edge)
 
-Proxies `/v1/store/**`, `/v1/inventory/**`, `/v1/order/**` and `/v1/customer/**` unchanged (paths, query, bodies) to
+Proxies `/v1/store/**`, `/v1/inventory/**`, `/v1/order/**`, `/v1/customer/**` and `/v1/cart/**` unchanged (paths, query, bodies) to
 their services (ADR 0009); routes: `generated/oms-gateway.md`. Its browser client is oms-web.
 
 - **Open without a session:** `GET /v1/store/merchants/*/stores/*`, `GET …/products/search`, `GET …/products/*`,
@@ -351,7 +352,7 @@ The table below says what depends on them.
 |------|----|------|--------|
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
-| oms-gateway | stores-, inventory-, order-, customer-service | proxied `/v1/**` (above) | Built; with the session's token, the anonymous reads without |
+| oms-gateway | stores-, inventory-, order-, customer-, cart-service | proxied `/v1/**` (above) | Built; with the session's token, the anonymous reads without |
 | oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Built: every call. Each call is sent at most once, bounded by auth-service's budget + 2 s, behind a circuit breaker (four: sign-in, sign-up, account actions, refresh and sign-out) |
 | oms-gateway | Keycloak | the client-credentials token of `oms-gateway` for auth-service | Built; fetched by a scheduler, never by a request |
 | auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |

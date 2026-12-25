@@ -770,6 +770,14 @@
         ],
         "response_timeout": "",
         "uri": "${CUSTOMER_SERVICE_URL:http://localhost:8098}"
+      },
+      {
+        "id": "cart",
+        "predicates": [
+          "Path=/v1/cart/**"
+        ],
+        "response_timeout": "",
+        "uri": "${CART_SERVICE_URL:http://localhost:8108}"
       }
     ],
     "listeners": [],
