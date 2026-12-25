@@ -10,7 +10,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Kafka 7.3.0 + ZooKeeper, Schema Registry, Kafka Connect (Debezium) on `:9084`, kafka-ui.
 - Postgres 16 with `wal_level=logical`.
 - Redis 7: auth-service (sign-in counters) and oms-gateway (sessions, limits).
-- Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008): auth-service calls it for sign-in and accounts, oms-gateway and order-service fetch service tokens, and the services check tokens with its keys.
+- Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008): auth-service calls it for sign-in and accounts, oms-gateway, order-service and cart-service fetch service tokens, and the services check tokens with its keys.
 
 **Terraform** (`development/docker/infra/local/main.tf`; variables `profile` = `localdev`, `region` = `eu-west-1`, `localstack_endpoint`)
 - S3 bucket `${profile}-store-products`, with CORS for browser PUTs from `web_origins` (allowed headers `*`: LocalStack 3.8.1 rejects a named list sent without spaces) and a lifecycle rule deleting objects tagged `purpose=import-upload` after `import_upload_retention_days` (7).

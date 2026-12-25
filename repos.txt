@@ -8,3 +8,4 @@ domt97/order-service
 domt97/oms-gateway
 domt97/auth-service
 domt97/customer-service
+domt97/cart-service

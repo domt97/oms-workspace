@@ -25,7 +25,7 @@ validate it (oms-core `MdcPropagation.restore`). It is not part of the payload s
 | `ProductCreated` | stores-service (`OutboxEventHelper`, on create + import) | Outbox → Debezium `EventRouter` → Kafka | inventory-service `ProductCreatedConsumer` (group `product-consumer`, topic `ProductCreated`) | `eventId, eventType, occurredAt, merchantId, storeId, productId, skus[]`; key = `aggregate_id` (productId) | Live |
 | `ProductUpdated` | stores-service (`OutboxEventHelper`, on update-product PUT) | Outbox → Debezium `EventRouter` → Kafka | inventory-service `ProductUpdatedConsumer` (group `inventory-product-updated`, topic `ProductUpdated`) | snapshot of catalog fields: `eventId, eventType, occurredAt, merchantId, storeId, productId, version, status, name, categoryId, skus[{id, sku, name, status, price, currency}]`; key = productId. Schema: `contracts/events/ProductUpdated.schema.json` | **Built** ([flow](flows/product-updated.md)) |
 | `MerchantMemberChanged` | stores-service (`OutboxEventHelper`), outbox, aggregate `MerchantMember`, in the transaction of every membership change (registration, admin assign/transfer, republish, invitation accept, member edit and remove) | Outbox → Debezium → Kafka, key `memberId`, compacted topic | order-service (group `order-merchant-member-changed`, built: `store_access`) and inventory-service (group `inventory-merchant-member-changed`, built: `merchant_member_access`): local access projections; both dead-letter to the shared `MerchantMemberChanged.DLT` | membership snapshot: `merchantId, memberId, userId, role, allStores, storeIds, status, version` (`contracts/events/MerchantMemberChanged.schema.json`) | **Built** (ADR 0008) |
-| `PlaceCheckout` *(command)* | cart-service (not built), outbox, in the transaction that sets the cart `CHECKING_OUT` | Outbox → Debezium → Kafka, key `cartId` | order-service (group `order-place-checkout`) | `customerId, cartId, cartVersion, requestedAt, delivery, stores[{merchantId, storeId, quoteId, lines}]`, no prices (ADR 0007) | **Consumed** by order-service (`PlaceCheckoutConsumer`, listener off by default until the go-live gates, D1); producer planned |
+| `PlaceCheckout` *(command)* | cart-service (its checkout is not built), outbox, in the transaction that sets the cart `CHECKING_OUT` | Outbox → Debezium → Kafka, key `cartId` | order-service (group `order-place-checkout`) | `customerId, cartId, cartVersion, requestedAt, delivery, stores[{merchantId, storeId, quoteId, lines}]`, no prices (ADR 0007) | **Consumed** by order-service (`PlaceCheckoutConsumer`, listener off by default until the go-live gates, D1); producer planned |
 | `CheckoutPlaced` / `CheckoutRejected` | order-service, outbox (connector `order-outbox-cdc`) | same, key `cartId` | cart-service | `causationId, cartId, cartVersion, checkoutId, orders[]` / `reasons[{storeId?, sku?, code}]` | **Published**: `CheckoutRejected` for pre-reserve rejections, STALE, CONTENT_MISMATCH, a daily cap and a refused or timed-out reserve (all reasons at once, D3); `CheckoutPlaced` when every order is reserved, `causationId` = the stored command's (a copy of the command gets it again with its own). Stored and re-sent the same to every copy |
 | `ReserveStock` *(command)* | order-service, outbox, in the placement transaction | Outbox → Debezium → Kafka, key `orderId` | inventory-service (group `inventory-reserve-stock`) | `merchantId, storeId, orderId, lines[1..100]{orderItemId, productId, sku, quantity}`. Schema: `contracts/events/ReserveStock.schema.json` | **Built** both sides: producer order-service (one per order, new `orderItemId`s), consumer `ReserveStockConsumer` (ADR 0006) |
 | `ConfirmStockReservation` *(command)* | order-service, at `PLACED`; re-sent from 150 s, doubling to 10 min, until a reply | same | inventory-service (group `inventory-confirm-stock-reservation`) | `merchantId, storeId, orderId` | **Built** both sides (`ConfirmStockReservationConsumer`) |
@@ -179,8 +179,8 @@ oms-gateway; used by the storefront of oms-web.
 | From | To | Call | Purpose |
 |------|----|------|---------|
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
-| cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, no caller yet; ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
-| cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, no caller yet; ADR 0011) | Whether the cart's items can be bought now. Details below |
+| cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
+| cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, ADR 0011) | Whether the cart's items can be bought now. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
 
@@ -227,10 +227,10 @@ internal path:
   connection, its queries are cut off within about 2 s (`cart-items` 500, `availability` 503 `STOCK_BUSY`), as long as the network to the database is up. 401, 403, 5xx
   or no answer in 1.5 s → the facts are unknown; cart-service does not retry within a page view.
 
-## REST — cart-service (planned, `:8108`, prefix `/v1/cart`)
+## REST — cart-service (`:8108`, prefix `/v1/cart`)
 
-Not built (ADR 0011, part A). The customer's own cart, with the user's token; the customer is always the token's `sub`.
-To be reached through oms-gateway.
+The customer's own cart (ADR 0011), with the user's token; the customer is always the token's `sub`. No caller yet: oms-gateway has no
+route to it, and oms-web still keeps the cart in the browser.
 
 | Method | Path | Request | Answers |
 |--------|------|---------|---------|
@@ -246,13 +246,16 @@ To be reached through oms-gateway.
 - **Every call** can answer 503 `CART_BUSY` + `Retry-After: 1` (database busy or not reachable; a write may have been
   saved; repeating the same call is safe, an add with the same key) and 503 `AUTH_UNAVAILABLE` + `Retry-After` (no
   signing key can be loaded).
+- **400** has the code `VALIDATION_FAILED`. Its `errors[]` is text for display, never to be parsed: it names every wrong field at once and
+  never repeats a value. A body that cannot be read (not a JSON object, a number where text belongs) gets one general text. `quantity` and
+  `version` must be whole JSON numbers: `"2"`, `1.5` and `2.0` are refused.
 - **Every write** carries `X-Expected-User` (missing or not a UUID → 400; another user than the token's → 409, nothing
   written). A body that is not JSON → 415, above 4 KB → 413; DELETE has no body.
 - **Short form:** `{customerId, cartId, version, itemCount, lineCount}`: `itemCount` counts pieces, `lineCount` different
   items; without a cart `cartId` and `version` are null and the counts 0. **`line`:** `{lineId, quantity, atMaximum}`;
   `atMaximum` = the quantity is 99.
-- **`version`** rises with every change of the lines. A call that changes nothing (a repeated DELETE, the same quantity
-  again) leaves it as it is.
+- **`version`** rises with every change of the lines, and only that or opening the cart renews the 7 days. A call that changes nothing (a
+  repeated DELETE, the same quantity again) leaves both as they are.
 - **A cart past its 7 days** (BR-CRT-05) counts as closed for every call, also before the job has closed it: GET answers no
   cart and `closedCart`, `summary` counts 0 (it writes nothing), an add starts a new cart, PUT answers 404
   `LINE_NOT_FOUND`, DELETE and `clear` answer 200 without a cart.
@@ -262,6 +265,9 @@ To be reached through oms-gateway.
     or the product or SKU is not `ACTIVE` (BR-CAT-01).
   - Added and flagged: an item that is only not for sale right now (sold out, store closed or not active, merchant
     suspended).
+  - 503 `STORE_UNAVAILABLE`: stores-service did not answer within 1.5 s, or its answer lacks something, the price included.
+  - A SKU that is in the cart but now belongs to another product (BR-CAT-09 prevents it): the line takes the new product
+    and only the added quantity.
   - 409 `CART_FULL`: item 101. 409 `CART_STORES_FULL`: store 11 (BR-CRT-07).
 - **`Idempotency-Key`** counts per customer and is kept 24 hours. The same key with the same content adds nothing and
   answers the cart as it is now, with `line` null when it has gone, also while stores-service is down; with other
@@ -274,7 +280,7 @@ To be reached through oms-gateway.
     5, else null (BR-CAT-04). `price` is the current one; when there is none (unknown, or the item has gone) it is
     `priceWhenAdded`. A product or SKU that is no longer `ACTIVE` keeps the name, photo and price saved when it was added;
   - `subtotal`, `total` and `currency` cover every line, blocked ones too, because a checkout sends every line. They are
-    null where the lines have more than one currency;
+    null where the lines have more than one currency; `total` and `currency` of a cart without lines are null too, not 0;
   - `checkoutBlocked`: a store or a line is `blocked`;
   - `closedCart` {`cartId`, `closedAt`, `itemCount`} or null: only without a live cart, when the customer's newest cart was
     closed by the 7 days with items in it, until the next add and for 30 days at most.

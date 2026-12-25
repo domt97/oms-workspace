@@ -1,6 +1,6 @@
 # Flow: Cart (add, view, close)
 
-Status: **planned** (ADR 0011, part A); of the calls below, stores-service's `cart-items` and inventory-service's `availability` are built. oms-web keeps the cart in the browser until then. What happens at checkout:
+Status: **built in the services** (ADR 0011, part A), not used yet: the route in oms-gateway and the cart in oms-web are not built, so oms-web keeps the cart in the browser. What happens at checkout:
 `checkout-placement.md`. Rules: BR-CRT-01..03, 05..07, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart

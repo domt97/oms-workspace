@@ -74,6 +74,111 @@
     ],
     "use_cases": []
   },
+  "cart-service": {
+    "aggregates": [
+      "Cart",
+      "CartChange",
+      "CartFacts",
+      "CartLine",
+      "CartPage",
+      "CurrencyRules",
+      "Item",
+      "ItemSnapshot",
+      "LineFlag",
+      "Quantity",
+      "SkuCode",
+      "StockFacts",
+      "StoreFacts",
+      "StoreFlag",
+      "Texts"
+    ],
+    "branch": "develop",
+    "contract_events": [],
+    "contract_events_missing": [],
+    "listeners": [],
+    "migrations": {
+      "latest": "V1__carts.sql",
+      "tables": [
+        {
+          "created_in": "V1__carts.sql",
+          "table": "cart_add_keys"
+        },
+        {
+          "created_in": "V1__carts.sql",
+          "table": "cart_lines"
+        },
+        {
+          "created_in": "V1__carts.sql",
+          "table": "carts"
+        }
+      ]
+    },
+    "outbound_clients": [
+      "CartFactsClient",
+      "StoreFactsClient"
+    ],
+    "published_events": [],
+    "published_without_contract": [],
+    "rest": [
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#get",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/cart/me",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#clear",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/cart/me/clear",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#add",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/cart/me/lines",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#remove",
+        "hidden": false,
+        "method": "DELETE",
+        "path": "/v1/cart/me/lines/{lineId}",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#setQuantity",
+        "hidden": false,
+        "method": "PUT",
+        "path": "/v1/cart/me/lines/{lineId}",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
+        "handler": "CartController#summary",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/cart/me/summary",
+        "visibility": "public"
+      }
+    ],
+    "use_cases": [
+      "AddLineUseCase",
+      "ClearCartUseCase",
+      "GetCartSummaryUseCase",
+      "GetCartUseCase",
+      "HousekeepingUseCase",
+      "RemoveLineUseCase",
+      "SetQuantityUseCase"
+    ]
+  },
   "customer-service": {
     "aggregates": [
       "CustomerName",
