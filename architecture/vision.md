@@ -61,7 +61,7 @@ Original evidence for the "on-demand, store-fulfilled" reading: `StoreConfig` ha
 |---------|---------|--------|-------------------|-----------|----------|
 | Store & Catalog | `stores-service` | built | `Store`, `StoreAvailability`, `StoreProduct`, `StoreCollection` | `ProductCreated`, `ProductUpdated` (catalog snapshot incl. status); *proposed*: `StoreStatusChanged` | — |
 | Inventory | `inventory-service` | built (stock commands from order-service consumed over Kafka) | `Inventory`, `StockReservation`, `StockMovement` | built (ADR 0006): replies `StockReserved`, `StockReservationRejected`, `StockReservationConfirmed`, `StockReservationConfirmationFailed`, `StockReservationReleased`, `StockReservationExpired` | `ProductCreated`, `ProductUpdated`; commands `ReserveStock`, `ConfirmStockReservation`, `ReleaseStockReservation` |
-| **Cart** | `cart-service` (platform level, owned by the customer) | planned | `Cart` (+ `CartLine`), one active cart per customer, lines from stores of several merchants | `CartCheckedOut` *(optional, for analytics)* | *proposed*: `ProductUpdated` (to flag unavailable lines) |
+| **Cart** | `cart-service` (platform level, owned by the customer) | planned | `Cart` (+ `CartLine`), one active cart per customer, lines from stores of several merchants | `CartCheckedOut` *(optional, for analytics)* | no catalog events: current facts are read when the cart is opened (ADR 0011); *later*: `CheckoutPlaced`, `CheckoutRejected`, profile deleted |
 | **Ordering** | `order-service` | partly built (checkout intake, placement, stock saga; accept/cancel, delivery, COD next) | `Checkout` (owned by the customer, one payment) groups N `Order`s (each owned by one merchant/store, + `OrderLine` snapshots) | `OrderPlaced`, `OrderAccepted`, `OrderRejected`, `OrderCancelled`, `OrderCompleted` | inventory, payment, store events |
 | Payment | `payment-service` (mock provider) | planned | `Payment` (intent, attempts, refunds) | `PaymentSucceeded`, `PaymentFailed`, `RefundSucceeded` | order events |
 | Promotion | `promotion-service` | planned | `Promotion`, `Voucher`, redemption | `VoucherRedeemed` | order events |
@@ -100,6 +100,7 @@ flowchart LR
 
     Store -- "ProductCreated/Updated, StoreStatusChanged (events, ACL in consumer)" --> Inv
     Store -- "price & availability for cart preview (customer/supplier, sync)" --> Cart
+    Inv -- "can it be bought now (customer/supplier, sync)" --> Cart
     Cart -- "PlaceCheckout (command, idempotent per cart) → 1 order per store" --> Ord
     Store -- "authoritative price & availability at placement (customer/supplier, sync)" --> Ord
     Ord -- "reserve / confirm / release (commands)" --> Inv
@@ -145,7 +146,8 @@ sequenceDiagram
     participant P as payment-service
     participant D as delivery partner
     C->>K: add / update / remove lines
-    K->>S: indicative prices + availability (sync)
+    K->>S: indicative prices + store status (sync)
+    K->>I: stock status (sync)
     C->>K: Checkout(cartId)
     K->>O: PlaceCheckout(lines grouped by store, idempotencyKey = cartId + version)
     O->>S: get store status/hours + SKU prices (sync)

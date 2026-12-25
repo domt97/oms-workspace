@@ -1,0 +1,64 @@
+# Flow: Cart (add, view, close)
+
+Status: **planned** (ADR 0011, part A). oms-web keeps the cart in the browser until then. What happens at checkout:
+`checkout-placement.md`. Rules: BR-CRT-01..03, 05..07, BR-USR-02, BR-CAT-04.
+
+## Add an item and open the cart
+
+```mermaid
+sequenceDiagram
+    actor L as Lan (storefront, signed in)
+    participant G as oms-gateway
+    participant C as cart-service
+    participant S as stores-service
+    participant I as inventory-service
+
+    L->>G: POST /v1/cart/me/lines + Idempotency-Key, X-Expected-User
+    G->>C: + Bearer token
+    C->>C: key already used? then answer the cart as it is now
+    C->>S: POST /internal/v1/store/cart-items (one item)
+    S-->>C: found, name, photo, price
+    C->>C: tx: key, close an overdue cart, live cart (create if none), lock it, limits, line, version + 1
+    C-->>L: 200 cart in short form
+    L->>G: GET /v1/cart/me
+    G->>C: + Bearer token
+    C->>C: close an overdue cart, note the activity (at most once an hour), read the lines
+    par all stores in one call each
+        C->>S: POST /internal/v1/store/cart-items
+    and
+        C->>I: POST /internal/v1/inventory/availability
+    end
+    C-->>L: lines by store, current prices, flags
+```
+
+No database connection is held during the calls to other services. The calls run side by side, 1.5 seconds each and 2 seconds
+together.
+
+## When something fails
+
+| Failure | What the shopper gets |
+|---------|-----------------------|
+| stores-service down, slow, no free permit, or no service token | The cart with the saved names, photos and prices, marked unknown. Adding: 503, nothing written |
+| inventory-service down, slow, no free permit, or no service token | Stock unknown, never "sold out"; nothing is blocked by it |
+| cart database busy or down | 503 `CART_BUSY`; repeating the same call is safe |
+| An answer to "add" is lost | The page repeats with the same key: added once |
+
+## Races
+
+| Race | Outcome |
+|------|---------|
+| The same add sent twice with one key | Unique key: the second waits, then answers the current cart |
+| Two devices add the same item | The cart row is locked: both count, at most 99 |
+| Two devices set a quantity | A value is set, not added: the last one wins |
+| Two first adds at once | One live cart per customer (unique index): the loser uses the winner's cart |
+| Add against the job that closes carts | The cart row is locked: the add uses the cart, or starts a new one when it was just closed |
+| Emptying the cart while another device adds | The version differs: 409 `CART_CHANGED`, nothing removed. The page got version and lines from one statement, so it never empties a line it did not show |
+| Setting a quantity or removing a line, against emptying the cart | The cart row is locked. Emptying first: the quantity gets 404 `LINE_NOT_FOUND`, the removal 200. Emptying second: 409 `CART_CHANGED`, nothing removed |
+| Setting a quantity or removing a line, against the job | The cart row is locked. Job first: 404 or 200 as above. Job second: the cart was just used, so the job checks the time again under the lock and leaves it open |
+| Opening the cart against the job | The activity is noted only on a cart that is live and not overdue. When no row changes, the cart is read again and shown as closed |
+| Opening the cart while another device changes it | The page shows the cart before or after the change, never a mix |
+
+## The 7 days (BR-CRT-05)
+Minh adds 3 items on 1 March and opens the cart page on 5 March: the 7 days start again. If Minh comes back on 13 March, the cart is
+empty and the page says that it was closed after 7 days. The badge with the number of items does not count as activity,
+because every page loads it. A cart that is overdue counts as closed for every call, also before the job has run.

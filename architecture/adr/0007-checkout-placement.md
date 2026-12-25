@@ -113,7 +113,8 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
   cancel, delivery quotes, `by-key/expire`, cart-service and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
-  confirmed email (ADR 0010, parts 1 and 2).
+  confirmed email (ADR 0010, parts 1 and 2). Whether delivery must work first is open (Q44). cart-service is built in
+  two parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Startup:* the reserve-timeout job does nothing for 150 s after the service starts, so replies queued while it was
   down are read first.
 
