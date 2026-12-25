@@ -138,7 +138,12 @@ Postgres under a use case, and the transaction-deadline exception from a real Sp
 `DataAccessResourceFailureException` — so a `statement_timeout` (57014) on those statements was classified as a
 connection failure (unlimited retries). `isConnectionFailure` now excludes SQLState 57014 by the cause chain: a
 cancelled statement always gets the bounded retries; other class-57 states (e.g. 57P01, admin shutdown) stay
-connection failures. The Hibernate `TransactionException` case is asserted with a constructed exception only.
+connection failures. The deadline's Hibernate `TransactionException` is asserted with a constructed exception only.
+
+*A connection that dies under a command:* the pool's `socketTimeout` (15 s) ends the statement. That is a connection failure,
+retried without limit, also where Spring does not translate the exception (SQLState class 08) and where the failed
+rollback replaces it (a Hibernate `TransactionException` over an `SQLException` without a SQLState). `BrokenConnectionIT` freezes
+the database to prove it.
 
 ## Command consumers (inventory-service)
 

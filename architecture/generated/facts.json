@@ -431,6 +431,14 @@
     "published_without_contract": [],
     "rest": [
       {
+        "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/internal/AvailabilityInternalController.java",
+        "handler": "AvailabilityInternalController#availability",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/inventory/availability",
+        "visibility": "internal"
+      },
+      {
         "file": "inventory-service/src/main/java/com/dotran/oms/inventory/infrastructure/rest/internal/InventoryInternalController.java",
         "handler": "InventoryInternalController#create",
         "hidden": true,
@@ -485,6 +493,7 @@
       "ConfirmStockReservationUseCase",
       "CreateInventoryUseCase",
       "ExpireStockReservationUseCase",
+      "GetAvailabilityUseCase",
       "GetStockMovementsUseCase",
       "LoadInventoryUseCase",
       "ReleaseStockReservationUseCase",

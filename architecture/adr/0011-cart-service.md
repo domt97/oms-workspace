@@ -1,6 +1,6 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
-Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 4 are built; cart-service
+Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 5 are built; cart-service
 itself is not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..07, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
@@ -47,14 +47,15 @@ an item it does not know must not enter a cart.
 storefront's reads are anonymous and end with the public catalog (open question 34).
 
 **Each internal endpoint names its own callers.** One list per service for all of `/internal` is too wide: adding
-cart-service to it would also open `order-quote` and inventory's create endpoint. stores-service has one list per path,
-and a path without a list is refused; inventory-service gets the same with its new read.
+cart-service to it would also open `order-quote` and inventory's create endpoint. stores-service and
+inventory-service have one list per path, and a path without a list is refused.
 
 **Cart reads must never hold up stock commands.** inventory-service's listeners share one connection pool with its REST
 calls. The new read takes one of a few permits per instance before it asks for a connection, and answers 503 when
 none is free; the cart then shows the stock as unknown. stores-service limits its read in the same way, for its
-sellers and the order quote: 4 reads at once per instance, and one more waits at most 200 ms. inventory-service's numbers
-are decided with its read, because it protects stock commands.
+sellers and the order quote. Both run 4 reads at once per instance, and one more waits at most 200 ms. inventory-service's pool
+grew from 10 to 14 connections for it, so that its listeners, the sellers and the health check keep what they had. A separate pool for cart reads
+was not chosen: a second data source for the same bound.
 
 **Adding is safe to repeat** (`Idempotency-Key`, kept 24 hours), because "add" is not idempotent by itself. Every other
 write sets a value or removes, so a repeat changes nothing.

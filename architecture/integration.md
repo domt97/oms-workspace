@@ -94,10 +94,13 @@ Same shape everywhere below: `/merchants/{merchantId}/stores/{storeId}` is writt
 | Method | Path | Visibility |
 |--------|------|------------|
 | POST | `/internal/v1/inventory/inventories` (create for a product's SKUs) | Service token (audience `oms-internal`) of the client `ops` only: 401 without, 403 for another client (`@Hidden`, blocked at gateway); kept for support. Rows it creates are **INACTIVE** (not orderable, BR-INV-08) until the catalog's next `ProductUpdated` sets their status — only when the request's `productId` is the product that owns the SKU in the catalog (otherwise the row stays INACTIVE); `ProductCreated` never changes an existing row, so to make such a row sellable, change the product in stores-service (decided 2026-11-06). 503 `STOCK_BUSY` + `Retry-After` on a deadlock: repeating it is harmless, existing rows are skipped |
+| POST | `/internal/v1/inventory/availability` (whether the items of a cart can be bought now) | Service token of the client `cart-service` only: 401 without, 403 for another client (`@Hidden`, blocked at gateway). Details: *Planned synchronous calls* |
 | GET | `…/inventories/{inventoryId}`; `…/products/{productId}/inventories` (by SKU; `[]` when the product has none in the store) | Any member holding the store |
 | GET | `…/inventories/{inventoryId}/stock-movements` (`{items, nextCursor}`, newest first by time; `pageSize` 1–50, default 20; opaque `after`) | Any member holding the store |
 | POST | `…/inventories/{inventoryId}/stock-adjustments` (`{movementType, quantity, reason?, referenceType?, referenceId?}`; the hold types `RESERVE`, `RESERVE_RELEASE`, `RESERVE_EXPIRE` are refused with 400, BR-INV-05; stores who did it, BR-USR-07). Header `Idempotency-Key` required, a UUID (400 without): counts once per key (BR-INV-12), a repeat answers 200 with the current stock. 409 `IDEMPOTENCY_KEY_REUSED` (the key made another adjustment, which was applied) or `INSUFFICIENT_STOCK`; 503 `STOCK_BUSY` + `Retry-After` (try again with the same key). Unlike `MEMBER_BUSY` and `ORDER_BUSY`, `STOCK_BUSY` does not say that nothing was written. The client takes a new key only after a 200 or a 409 `IDEMPOTENCY_KEY_REUSED`; after no answer or any other one it keeps the key, also when the seller changes the form. | OWNER, or a MANAGER holding the store |
 | GET | `/v1/inventory/inventories/products/{productId}` | Anyone, no token: the storefront (open question 34) |
+
+The clients are named per path in `app.security.internal-access`; an `/internal` path without an entry is 403 for everybody.
 
 Actuator (health, metrics) is on the management port only (9058), without authentication, never routed.
 
@@ -177,7 +180,7 @@ oms-gateway; used by the storefront of oms-web.
 |------|----|------|---------|
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
 | cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, no caller yet; ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
-| cart-service | inventory-service | `POST /internal/v1/inventory/availability` (planned, ADR 0011) | Whether the cart's items can be bought now. Details below |
+| cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, no caller yet; ADR 0011) | Whether the cart's items can be bought now. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03) |
 
@@ -204,7 +207,8 @@ oms-gateway; used by the storefront of oms-web.
   second in the MVP). Each call is 4 queries (merchant, store with its graph, windows, SKUs), all by an index. A
   store with an unreadable schedule logs one WARN per call.
 
-**`cart-items`** (stores-service `CartItemsInternalController`, `@Hidden`) and **`availability`** (planned). cart-service sends its own
+**`cart-items`** (stores-service `CartItemsInternalController`, `@Hidden`) and **`availability`** (inventory-service
+`AvailabilityInternalController`, `@Hidden`). cart-service sends its own
 service token, audience `oms-internal`, and is the only client named for these two paths; it is not named for any other
 internal path:
 - **Request**, the same for both: `{ "stores": [{ "merchantId", "storeId", "skus": [...] }] }`, 1..10 stores, each once and
@@ -215,11 +219,12 @@ internal path:
   for that entry only. Codes are matched as in `order-quote`. Raw facts: cart-service makes the flags.
 - **`availability` answers** per store in request order `merchantId`, `storeId` and `skus` [{`sku`, `found`, `productId`,
   `orderable` (the row is ACTIVE), `available` (0..99, never the exact number above)}]. Rows are read by merchant, store and
-  SKU, so a wrong pair is `found: false`; so is a malformed code. cart-service compares `productId` with the line's:
+  SKU, so a wrong pair is `found: false`; so is a malformed code. The facts are null when `found` is false. Indicative
+  (BR-CRT-03): the last committed numbers, nothing is held. cart-service compares `productId` with the line's:
   another product's row counts as no stock record.
-- **Both:** read-only; 503 + `Retry-After` when no permit is free, before a database connection is asked for. `cart-items`:
-  4 reads at once per instance, a wait of at most 200 ms, then code `CART_ITEMS_BUSY` with `Retry-After: 1`; once a read has its
-  connection, its queries are cut off within about 2 s (500). inventory-service's numbers are decided with `availability`. 401, 403, 5xx
+- **Both:** read-only; 4 reads at once per instance, and one more waits at most 200 ms before a 503 with `Retry-After: 1`, code
+  `CART_ITEMS_BUSY` or `AVAILABILITY_BUSY`. The permit is taken before a database connection is asked for. Once a read has its
+  connection, its queries are cut off within about 2 s (`cart-items` 500, `availability` 503 `STOCK_BUSY`), as long as the network to the database is up. 401, 403, 5xx
   or no answer in 1.5 s → the facts are unknown; cart-service does not retry within a page view.
 
 ## REST — cart-service (planned, `:8108`, prefix `/v1/cart`)
