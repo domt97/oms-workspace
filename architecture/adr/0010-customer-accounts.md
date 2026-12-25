@@ -1,6 +1,6 @@
 # ADR 0010 — Customer accounts: the staff login, plus a profile in customer-service
 
-Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Built: steps 1 to 5 of the *Rollout*.
+Status: Accepted (2026-12-24; decisions C1–C7 confirmed by the product owner). Built: steps 1 to 6 of the *Rollout*.
 Builds on ADR 0008 (identity) and ADR 0009 (sign-in through oms-gateway and auth-service), and extends the go-live gate
 D1 of ADR 0007. Rules: BR-USR-02, 07, 08, 10, 14..18, BR-MER-11, BR-ORD-15. Flow: `flows/customer-accounts.md`.
 
@@ -86,8 +86,8 @@ Each step can be deployed alone.
 8. oms-web: real sign-up, sign-in and profile in the storefront; the mock sign-in and its stored data removed. Cart and
    orders stay a labelled demo.
 
-Each repo's PR also corrects its own notes, order-service with its next change: order-service `CLAUDE.md` (gate D1), oms-web `docs/architecture.md` (open
-question 58), auth-service `SignUpService` (the limit of 10).
+Each repo's PR also corrects its own notes, order-service with its next change: order-service `CLAUDE.md` (gate D1),
+oms-web `docs/architecture.md` (open question 58).
 
 **Part 2, before the first real order** (its own design): a confirmed email and forgot password (open question 77). It
 changes the realm and needs a local mail catcher.

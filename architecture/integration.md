@@ -138,8 +138,8 @@ everywhere 4 s, change password 12 s. The `userId` in a path is the signed-in us
 
 ## REST — customer-service (`:8098`, prefix `/v1/customer`)
 
-The customer's own profile (ADR 0010), with the user's token; the customer is always the token's `sub`. Planned, not built:
-the route `/v1/customer/**` in oms-gateway, so nothing outside reaches it yet, and the profile page in oms-web.
+The customer's own profile (ADR 0010), with the user's token; the customer is always the token's `sub`. Reached through
+oms-gateway. Planned, not built: the profile page in oms-web.
 
 | Method | Path | Request | Answers |
 |--------|------|---------|---------|
@@ -147,7 +147,8 @@ the route `/v1/customer/**` in oms-gateway, so nothing outside reaches it yet, a
 | PUT | `/v1/customer/me` | `{name, phone, revision?}` | 201 created; 200 updated, or nothing to change; 404 `CUSTOMER_PROFILE_NOT_FOUND`; 409 `PROFILE_CHANGED`; 409 `SIGNED_IN_USER_CHANGED` |
 | DELETE | `/v1/customer/me` | – | 204, also when there is none; 409 `SIGNED_IN_USER_CHANGED` |
 
-- **Order of the answers:** 415 or 413 (PUT) → 401 → 403 → 400 → the call's own answers (for PUT see below).
+- **Order of the answers:** 415 or 413 (PUT) → 401 → 403 → 400 → the call's own answers (for PUT see below). This is
+  customer-service's own order: through oms-gateway its CSRF, session and unavailable answers come first.
 - **Every call:** 401 without a valid token; 403 when its `sub` is not a UUID; 503
   `CUSTOMER_BUSY` + `Retry-After: 1` when the database is busy or not reachable (the write may have been saved; repeating
   the same call is safe); 503 `AUTH_UNAVAILABLE` + `Retry-After` when no signing key can be loaded.
@@ -204,12 +205,12 @@ the route `/v1/customer/**` in oms-gateway, so nothing outside reaches it yet, a
 
 ## REST — oms-gateway (`:8078`, the only edge)
 
-Proxies `/v1/store/**`, `/v1/inventory/**` and `/v1/order/**` unchanged (paths, query, bodies) to their services
-(ADR 0009); routes: `generated/oms-gateway.md`. Its browser client is oms-web.
+Proxies `/v1/store/**`, `/v1/inventory/**`, `/v1/order/**` and `/v1/customer/**` unchanged (paths, query, bodies) to
+their services (ADR 0009); routes: `generated/oms-gateway.md`. Its browser client is oms-web.
 
 - **Open without a session:** `GET /v1/store/merchants/*/stores/*`, `GET …/products/search`, `GET …/products/*`,
   `GET /v1/inventory/inventories/products/*`; no token is relayed, also when the browser has a session.
-- **Everything else under `/v1` needs the staff session** (cookie `OMS_SESSION`); its access token is sent on as
+- **Everything else under `/v1` needs the session** (cookie `OMS_SESSION`; one for staff and customers, BR-USR-14); its access token is sent on as
   `Authorization: Bearer`. No session, or one that ended → 401 `UNAUTHENTICATED`; the cookie stays (only a sign-out clears
   it). Redis or auth-service unavailable → 503 `AUTH_UNAVAILABLE` + `Retry-After`: "try again", never "signed out".
 - **Every request other than GET, HEAD and OPTIONS** carries the header `X-XSRF-TOKEN` = the cookie `XSRF-TOKEN` and an
@@ -232,7 +233,7 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 |--------|------|---------|---------|
 | GET | `/auth/csrf` | – | 204; sets `XSRF-TOKEN` when the browser has none |
 | POST | `/auth/login` | `{username, password}` | 200 `{userId, displayName}` + a new session and CSRF cookie; 400 VALIDATION; **401 INVALID_CREDENTIALS: one body and one time (1.15 s) for every refusal**, also when the outcome was lost or the session could not be stored; 403 CSRF_INVALID; 413; 415; 429 RATE_LIMITED + `Retry-After` (BR-USR-10: per address, or per handle and address); 503 AUTH_UNAVAILABLE + `Retry-After` (the password was not checked) |
-| POST | `/auth/sign-up` | `{username, password}` | 201 `{userId}`, no session: the user signs in next; 400 VALIDATION; 403 CSRF_INVALID; 409 HANDLE_TAKEN; 413; 415; 422 PASSWORD_POLICY (BR-USR-09); 429 RATE_LIMITED + `Retry-After` (BR-USR-10: 10 per clock hour and address today, 30 decided; refused ones too); 503 AUTH_UNAVAILABLE + `Retry-After` (the user may exist: a retry then answers 409) |
+| POST | `/auth/sign-up` | `{username, password}` | 201 `{userId}`, no session: the user signs in next; 400 VALIDATION (its text says what a username may be, including the refused prefix `service-account-`; it names both fields when the password was empty or the body malformed; oms-web shows it as it is); 403 CSRF_INVALID; 409 HANDLE_TAKEN; 413; 415; 422 PASSWORD_POLICY (BR-USR-09); 429 RATE_LIMITED + `Retry-After` (BR-USR-10: 30 per clock hour and address; refused ones too); 503 AUTH_UNAVAILABLE + `Retry-After` (the user may exist: a retry then answers 409) |
 | GET | `/auth/me` | – | 200 `{userId, displayName}`; 401 UNAUTHENTICATED; 503 AUTH_UNAVAILABLE |
 | POST | `/auth/logout` | none needed | 204 always, with or without a session, also while Redis is down (the cookie goes; the session then ends by its idle timeout); 403 CSRF_INVALID |
 | POST | `/auth/password` | `{currentPassword, newPassword}`, with a session | 200 `{signedIn, otherSessionsSignedOut}`: `signedIn: true` + a new session cookie, or `false`: changed, and the user signs in again; `otherSessionsSignedOut: false`: tell the user and offer sign out everywhere (BR-USR-11). **Not changed, session kept:** 400 VALIDATION, 403 CSRF_INVALID, 409 PASSWORD_CHANGE_IN_PROGRESS (one change at a time per user), 413, 415, 422 CURRENT_PASSWORD_INVALID, 422 PASSWORD_POLICY, 429 RATE_LIMITED + `Retry-After`, 503 AUTH_UNAVAILABLE + `Retry-After`. 401 UNAUTHENTICATED: not signed in any more (also a form sent twice, after the first one succeeded). **503 PASSWORD_CHANGE_UNKNOWN: maybe changed, signed out:** never retry it; the user signs in with the new or the old password |
@@ -241,7 +242,7 @@ The gateway's own endpoints, for the browser (JSON, bodies up to 4 KB, `Cache-Co
 While a password change runs, another request of that user can get 503 `AUTH_UNAVAILABLE` + `Retry-After: 2`; one sent
 with the cookie from before the change gets 401 after it: repeat it once with the new cookie.
 
-Planned (ADR 0010): 400 on `POST /auth/sign-up` for a handle without a letter (BR-USR-08).
+Planned (ADR 0010): 400 on `POST /auth/sign-up` for a handle without a letter (BR-USR-08); the text already names the letter.
 
 ## Front-end consumers
 
@@ -261,7 +262,7 @@ The table below says what depends on them.
 |------|----|------|--------|
 | stores-service | inventory-service | `InventoryServiceClient.checkItemDetail(List<ItemDetailCheck>)` | Interface only, no adapter |
 | stores-service | promotion-service | `PromotionServiceClient` | Empty interface |
-| oms-gateway | stores-, inventory-, order-service | proxied `/v1/**` (above) | Built; with the staff session's token, the anonymous reads without |
+| oms-gateway | stores-, inventory-, order-, customer-service | proxied `/v1/**` (above) | Built; with the session's token, the anonymous reads without |
 | oms-gateway | auth-service | `/internal/v1/auth/**` (above) | Built: every call. Each call is sent at most once, bounded by auth-service's budget + 2 s, behind a circuit breaker (four: sign-in, sign-up, account actions, refresh and sign-out) |
 | oms-gateway | Keycloak | the client-credentials token of `oms-gateway` for auth-service | Built; fetched by a scheduler, never by a request |
 | auth-service | Keycloak | password grant, refresh, logout (`oms-auth`); admin API (`oms-auth-admin`, the `staff` group only: account read, create, password reset, logout of every session) | Built; four circuit breakers (sign-in reads only its two, `keycloak-token` and `keycloak-admin`; sign-up has its own, sign out everywhere and the password reset share `keycloak-account`), each call bounded by a deadline (auth-service `CLAUDE.md`) |

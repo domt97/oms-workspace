@@ -22,6 +22,7 @@
 | store | `Path=/v1/store/**` | `${STORES_SERVICE_URL:http://localhost:8048}` | default |
 | inventory | `Path=/v1/inventory/**` | `${INVENTORY_SERVICE_URL:http://localhost:8058}` | default |
 | order | `Path=/v1/order/**` | `${ORDER_SERVICE_URL:http://localhost:8068}` | default |
+| customer | `Path=/v1/customer/**` | `${CUSTOMER_SERVICE_URL:http://localhost:8098}` | default |
 
 ## Consumed (listeners)
 
