@@ -644,6 +644,14 @@
         ],
         "response_timeout": "",
         "uri": "${ORDER_SERVICE_URL:http://localhost:8068}"
+      },
+      {
+        "id": "customer",
+        "predicates": [
+          "Path=/v1/customer/**"
+        ],
+        "response_timeout": "",
+        "uri": "${CUSTOMER_SERVICE_URL:http://localhost:8098}"
       }
     ],
     "listeners": [],

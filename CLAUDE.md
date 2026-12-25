@@ -17,7 +17,7 @@ this workspace holds the cross-repo knowledge (architecture, contracts, flows) a
 | `oms-web` | `repos/oms-web` | Front end (React 19 + TypeScript, Vite): shopper storefront at `/` and Seller Centre at `/seller`. Calls only oms-gateway (`/v1/`, `/auth/`); staff sign in for `/seller`. Shopper cart, orders and sign-in are browser-local stand-ins. | 5173 (dev) |
 | `auth-service` | `repos/auth-service` | Staff sign-in, sessions, sign-up, passwords via Keycloak, for oms-gateway only (ADR 0009); no DB. | 8088 |
 | `oms-gateway` | `repos/oms-gateway` | The only edge (ADR 0009). | 8078 |
-| `customer-service` | `repos/customer-service` | Customer profile (ADR 0010); not routed yet. | 8098 |
+| `customer-service` | `repos/customer-service` | Customer profile (ADR 0010). | 8098 |
 
 Not built: **cart-service**, **promotion-service**.
 

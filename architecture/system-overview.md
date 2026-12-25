@@ -26,10 +26,10 @@ flowchart LR
     GW -- /v1/inventory --> IAPI
     GW -- /v1/order --> ORD
     SUC -. checkItemDetail .-> IAPI
-    GW[oms-gateway<br/>routes, staff session] -- /internal/v1/auth --> AUTH[auth-service<br/>sign-in, sessions, accounts]
+    GW[oms-gateway<br/>routes, session] -- /internal/v1/auth --> AUTH[auth-service<br/>sign-in, sessions, accounts]
     AUTH --> KC[Keycloak]
     AUTH --> RC[(Redis: sign-in counters)]
-    GW -. "/v1/customer (planned)" .-> CUS[customer-service<br/>profile] --> CDB[(Postgres: customer)]
+    GW -- /v1/customer --> CUS[customer-service<br/>profile] --> CDB[(Postgres: customer)]
 ```
 
 ## Tech stack (all services)
