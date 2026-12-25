@@ -2,7 +2,7 @@
 
 Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008) and 2026-12-24 (D1 gate, ADR 0010). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job. Not built: cart-service, `by-key/expire`, cancel,
+the store's accept/reject with its deadline job. Not built: the checkout in cart-service (ADR 0011, part B), `by-key/expire`, cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..06, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 

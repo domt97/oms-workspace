@@ -1,7 +1,7 @@
 # OMS Workspace — System Map
 
 Multi-merchant marketplace **Order Management System** launching in Vietnam (VND) and not limited to one market or currency (BR-MER-01): **merchants** (sellers, often chains) run **stores**; customers are platform users who buy across merchants. Each bounded context has its own GitHub repo;
-this workspace holds the cross-repo knowledge (architecture, contracts, flows) and clones every repo into `repos/`.
+this workspace holds the cross-repo knowledge and clones every repo into `repos/`.
 
 > First time / repos missing? Run `./scripts/sync-repos.sh`.
 
@@ -18,8 +18,9 @@ this workspace holds the cross-repo knowledge (architecture, contracts, flows) a
 | `auth-service` | `repos/auth-service` | Sign-in, sessions, sign-up, passwords via Keycloak, for oms-gateway only (ADR 0009); no DB. | 8088 |
 | `oms-gateway` | `repos/oms-gateway` | The only edge (ADR 0009). | 8078 |
 | `customer-service` | `repos/customer-service` | Customer profile (ADR 0010). | 8098 |
+| `cart-service` | `repos/cart-service` | Shopper cart (ADR 0011); no checkout yet. | 8108 |
 
-Not built: **cart-service**, **promotion-service**.
+Not built: **promotion-service**.
 
 ## Where to look
 
@@ -32,17 +33,17 @@ Not built: **cart-service**, **promotion-service**.
 | Every event and REST endpoint between services | `architecture/integration.md` |
 | End-to-end flows | `architecture/flows/*.md` |
 | Why things are the way they are | `architecture/adr/*.md` |
-| Terms (SKU, reservation, movement…) | `architecture/glossary.md` |
+| Terms | `architecture/glossary.md` |
 | **Extracted facts (generated from code, ground truth)** | `architecture/generated/<repo>.md`, `facts.json` |
 | Known gaps and doc/code drift | `architecture/open-questions.md` |
 | How to work inside one service (layout, checklist, invariants) | `repos/<service>/CLAUDE.md` |
 | Front-end layers, the endpoints the web uses, its stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
-| Solution-architect rules by concern, and which one to open for a change | `.claude/skills/sa-*/SKILL.md`; routing table in `sa-analysis-checklist` §9 |
+| Solution-architect rules, and which one to open for a change | `.claude/skills/sa-*/SKILL.md`; routing table in `sa-analysis-checklist` §9 |
 | Branch model, build and run, CI, oms-core releases | `architecture/delivery.md` |
 
 ## System rules (do not violate when designing features)
 
-1. **Database per service.** Postgres DBs `store`, `inventory`, `orders`, `customer`. Never query or join across.
+1. **Database per service.** Postgres DBs `store`, `inventory`, `orders`, `customer`, `cart`. Never query or join across.
 2. **Cross-service state changes that must happen together with a local commit go through the transactional outbox + Debezium CDC** (`outbox_events` table): events, and commands (ADR 0006, 0007). Never publish to Kafka directly from a use case. A synchronous call is fine when it is idempotent, the caller retries it, and losing it leaves both sides consistent (ADR 0007).
 3. **Hexagonal / DDD in every service**: `domain` (pure Java) ← `application` (use cases, ports) ← `infrastructure` (adapters). External event DTOs live in `infrastructure/message/dto` (anti-corruption layer) and are mapped to commands.
 4. **Merchant isolation**: every merchant-owned aggregate root (store, catalog, inventory, order) belongs to exactly one merchant — directly (`merchant_id`) or through an immutable parent (`store_id` → store → merchant). Customer-owned data (customer, cart, checkout, payment) belongs to the platform and is scoped by `customer_id`. Every query filters by merchant (or a merchant-checked parent) or by customer — never by id alone. Merchants live in stores-service (Postgres table `merchants`); other services only carry `merchant_id`.
@@ -54,7 +55,7 @@ Not built: **cart-service**, **promotion-service**.
 ## How to work
 
 - **Analyse a feature or change:** `/feature-impact`. It decides which contexts are affected, hands multi-context work to
-  the `oms-architect` agent (which asks `store-expert`, `inventory-expert`, `order-expert`, `customer-expert`, `identity-expert`, `platform-expert`, `web-expert`) and writes the standard report.
+  the `oms-architect` agent (which asks `store-expert`, `inventory-expert`, `order-expert`, `customer-expert`, `cart-expert`, `identity-expert`, `platform-expert`, `web-expert`) and writes the standard report.
   Start from the map, not the code: `system-overview.md`, `domain-map.md`, then only the rules, integration sections and
   flow the feature touches. In a service, read `repos/<service>/CLAUDE.md` first, then `application/usecase` and `domain/model`.
 - **Business rules:** design only on ✅ (in code) and 🟢 (decided) rules, or on ones the user confirmed in this conversation.

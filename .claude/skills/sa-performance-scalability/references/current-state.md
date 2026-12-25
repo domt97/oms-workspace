@@ -6,7 +6,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 ## OMS today (verified in code)
 **Database access**
-- Hikari pool (`spring.datasource.hikari.maximum-pool-size`): stores-service and customer-service 10, inventory-service 14, order-service 20. Together they must fit Postgres' `max_connections` (open question 92).
+- Hikari pool (`spring.datasource.hikari.maximum-pool-size`): stores-service, customer-service and cart-service 10, inventory-service 14, order-service 20. Together they must fit Postgres' `max_connections` (open question 92).
 - `open-in-view: false`, `hibernate.default_batch_fetch_size: 50`, `jdbc.batch_size: 50`, `in_clause_parameter_padding: true`.
 - `show_sql: true` is set in both services. It prints every SQL statement to stdout, bypassing the logger. It is noise and a cost under load.
 - `StoreProductEntity` collections use `@BatchSize(50)`, and `SpringDataStoreRepository` uses an `@EntityGraph` for address/config/businessHours. Both avoid N+1.

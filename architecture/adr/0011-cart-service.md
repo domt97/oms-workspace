@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
-Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 5 are built; cart-service
-itself is not.
+Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Rollout steps 1 to 6 are built; the
+gateway route (7) and oms-web (8) are not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..07, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -27,13 +27,14 @@ off. *Part B* is the real checkout of ADR 0007 behind gate D1. The checkout endp
 commands sent while order-service's listener is off would wait in the topic and be answered `STALE` later.
 
 **A new service, cart-service** (port 8108, management port 9108, database `cart`). Customer data belongs to the platform
-(system rule 4): every statement filters by the `customer_id` taken from the token, and no merchant can read a cart.
+(system rule 4): every statement of a request filters by the `customer_id` taken from the token, or by the id of a cart read
+that way; only the housekeeping works across customers, and no merchant can read a cart.
 
 **One live cart per customer**, by a partial unique index, not by a check in code. A cart is `ACTIVE`, later
 `CHECKING_OUT` and `CHECKED_OUT` (part B), or `ABANDONED`. Its version rises with every change; cart id + version is
 the checkout key (BR-ORD-05). Reading never creates a cart.
 
-**Facts are read, not copied.** A cart line keeps merchant, store, product, SKU and quantity. Name, photo and price from
+**Facts are read, not copied.** A cart line keeps merchant, store, product, SKU and quantity. The store's name and the item's names, photo and price from
 the time of adding are kept too, only to show the line when stores-service does not answer or the item is no longer on
 sale, and to flag a changed price. Everything else is read when the cart is opened, with one call to stores-service and
 one to inventory-service whatever the size of the cart. A copy kept up to date by events was not chosen:

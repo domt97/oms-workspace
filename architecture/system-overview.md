@@ -30,6 +30,9 @@ flowchart LR
     AUTH --> KC[Keycloak]
     AUTH --> RC[(Redis: sign-in counters)]
     GW -- /v1/customer --> CUS[customer-service<br/>profile] --> CDB[(Postgres: customer)]
+    CART[cart-service<br/>cart; no route in the gateway yet] --> KDB[(Postgres: cart)]
+    CART -- cart-items --> SAPI
+    CART -- availability --> IAPI
 ```
 
 ## Tech stack (all services)
@@ -37,13 +40,13 @@ flowchart LR
 Java 17 · Spring Boot 3.2.3 · Spring Data JPA / Hibernate 6.4 · PostgreSQL 16 + Flyway ·
 MapStruct 1.6.3 · Lombok · SpringDoc OpenAPI · Kafka (spring-kafka) · Spring Cloud AWS SQS ·
 AWS SDK v2 (S3; stores-service signs presigned PUTs and the oms-web Seller Centre uploads import files straight to S3; real-environment setup: open question 57) · Gradle; `oms-core` pinned by version from GitHub Packages (composite build locally, ADR 0005) · LocalStack for local AWS ·
-Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service (except the three storefront reads), inventory-service (except its one storefront read) and order-service (every path) check the token and the caller's membership; customer-service checks the token (every path) and serves only its user. Staff and customers sign in with one account on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009, 0010), one session for both parts of oms-web; the gateway runs on a supported Spring Boot line, not 3.2.3 (ADR 0009).
+Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `development`. stores-service (except the three storefront reads), inventory-service (except its one storefront read) and order-service (every path) check the token and the caller's membership; customer-service and cart-service check the token (every path) and serve only its user. Staff and customers sign in with one account on OMS's own form through `oms-gateway` and `auth-service` (ADR 0009, 0010), one session for both parts of oms-web; the gateway runs on a supported Spring Boot line, not 3.2.3 (ADR 0009).
 
 auth-service is the exception to the data and messaging parts: no database, JPA, Flyway, Kafka, SQS or S3, and no
-`core` profile (its own Redis counter and Keycloak client instead). customer-service uses Postgres and Flyway with plain
+`core` profile (its own Redis counter and Keycloak client instead). customer-service and cart-service use Postgres and Flyway with plain
 JDBC, and no JPA, MapStruct, Kafka, SQS, S3 or `core` profile.
 
-Shared configuration: every service except auth-service and customer-service includes the Spring profile `core` (`spring.profiles.include`), which loads oms-core's
+Shared configuration: every service except auth-service, customer-service and cart-service includes the Spring profile `core` (`spring.profiles.include`), which loads oms-core's
 `application-core.yaml` (springdoc, AWS client settings; OpenAPI JSON at `/api-docs`). A profile file wins over the service's
 `application.yaml`, so those values are overridden with environment variables or in `application-localdev.yaml`.
 
