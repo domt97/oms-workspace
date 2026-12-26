@@ -1397,7 +1397,7 @@
       }
     ],
     "migrations": {
-      "latest": "V8__order_lines_note.sql",
+      "latest": "V9__checkouts_expired_without_content.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",
@@ -1467,6 +1467,14 @@
     "published_without_contract": [],
     "rest": [
       {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/internal/CheckoutExpiryInternalController.java",
+        "handler": "CheckoutExpiryInternalController#expire",
+        "hidden": true,
+        "method": "POST",
+        "path": "/internal/v1/order/customers/{customerId}/checkouts/by-key/expire",
+        "visibility": "internal"
+      },
+      {
         "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
         "handler": "StoreOrderController#list",
         "hidden": false,
@@ -1502,6 +1510,7 @@
     "use_cases": [
       "AcceptOrderUseCase",
       "ApplyMemberSnapshotUseCase",
+      "ExpireCheckoutUseCase",
       "ExpireDueReservesUseCase",
       "GetStoreOrderUseCase",
       "HandleStockReplyUseCase",

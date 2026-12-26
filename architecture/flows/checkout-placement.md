@@ -2,8 +2,8 @@
 
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
-`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Not built: the checkout in cart-service (ADR 0011, part B; the cart itself is built),
-`by-key/expire`, delivery quotes (the fee stays null, D2), cancel, the check for a changed price (BR-CRT-08), the note per
+`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` is built; nothing calls it yet. Not built: the checkout in cart-service (ADR 0011, part B; the cart itself is built),
+delivery quotes (the fee stays null, D2), cancel, the check for a changed price (BR-CRT-08), the note per
 item in the cart and in the web (BR-CRT-09; order-service stores it and returns it to the store), and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
 Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04/08/09, BR-ORD-01..05, 08, 09, 10,
@@ -70,6 +70,7 @@ The `checkouts` row is unique on `(cart_id, cart_version)`. Whoever inserts it f
 | No key | insert `PENDING`, place | `CheckoutPlaced` or `CheckoutRejected` with reasons |
 | cart calls `by-key/expire` (11 min after `requestedAt`), no key | insert `EXPIRED` | `EXPIRED` → cart `ACTIVE` (version + 1) |
 | cart calls `by-key/expire`, key exists | nothing | the stored outcome: `PLACED` → `CHECKED_OUT`; `REJECTED` / `STALE` / `EXPIRED` → `ACTIVE`; `PENDING` → the cart asks again later |
+| cart calls `by-key/expire` while a placement holds the key for over 2 s | nothing | 503 → the cart asks again later |
 
 Placement and expiry insert under the same unique key (`INSERT … ON CONFLICT DO NOTHING`; the loser writes nothing and re-reads the row), so they never both succeed (ADR 0007). The cart ignores `CONTENT_MISMATCH` and alerts.
 

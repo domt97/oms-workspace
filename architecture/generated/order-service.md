@@ -6,6 +6,7 @@
 
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
+| internal (hidden) | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `CheckoutExpiryInternalController#expire` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | `StoreOrderController#list` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | `StoreOrderController#get` |
 | public | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | `StoreOrderController#accept` |
@@ -33,7 +34,7 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V8__order_lines_note.sql`)
+## Database tables (latest migration: `V9__checkouts_expired_without_content.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `order_lines` (created in V3__orders.sql)
@@ -53,6 +54,7 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 
 - `AcceptOrderUseCase`
 - `ApplyMemberSnapshotUseCase`
+- `ExpireCheckoutUseCase`
 - `ExpireDueReservesUseCase`
 - `GetStoreOrderUseCase`
 - `HandleStockReplyUseCase`

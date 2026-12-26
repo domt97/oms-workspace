@@ -2,7 +2,7 @@
 
 Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), and 2026-12-25 (D1 gate: delivery; a price check and item notes). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job. Not built: the checkout in cart-service (ADR 0011, part B), `by-key/expire`, cancel,
+the store's accept/reject with its deadline job, and `by-key/expire`. Not built: the checkout in cart-service (ADR 0011, part B), cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -112,7 +112,7 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
   `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
-  cancel, delivery quotes, `by-key/expire`, cart-service and ADR 0008's rollout up to its step 10 (store staff
+  cancel, delivery quotes, `by-key/expire` (built), cart-service and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
@@ -126,9 +126,13 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   the same key with another note is answered `CONTENT_MISMATCH` (BR-ORD-05). An order-service instance older than this ignores the note
   without an error and cannot number an order of a store whose code has `_` (BR-STO-01). So `PlaceCheckout` is switched on, and notes are
   sent, only when **every** instance is on it (migration `V8`); a rollback below that needs the listener off and no `PENDING` checkout left.
-- *Expired checkouts (design, 2026-12-25; not built):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
+- *Expired checkouts (decided 2026-12-25, built; nothing calls it yet):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
   content hash is compared. `by-key/expire` knows only the key, so such a row has no content hash and no `causation_id`; compared first,
-  every late copy would be answered `CONTENT_MISMATCH` and raise a false alert. All other rows keep both.
+  every late copy would be answered `CONTENT_MISMATCH` and raise a false alert. All other rows keep both (a CHECK, migration `V9`).
+  Expiry does not check how old the checkout is: called too early, it only ends that checkout. It waits at most 2 s for a placement that holds the
+  key, then answers 503 and has written nothing. An order-service instance older than this cannot read an `EXPIRED` row: the command for that key ends in
+  `PlaceCheckout.DLT`. So cart-service's expiry job starts only when **every** instance is on it; a rollback below that needs the job off first, and no
+  `PlaceCheckout` still to come for an expired key.
 - *Delivery quotes (design, 2026-12-25; not built):* a quote belongs to one customer, merchant and store and is kept 24 hours, without the address it was asked for. At placement order-service asks
   the partner again for the real address and compares. A quote that is unknown, gone, or of another customer or store is never trusted: the shown fee
   is then not known, so the checkout is rejected with `DELIVERY_FEE_CHANGED` and the current fee, and the client reads the cart again and asks for new quotes. After more than
@@ -170,7 +174,7 @@ registered; dead-letter topics are created by the consuming service (open questi
 ## Consequences
 - Correctness of "one outcome per checkout" rests on a unique constraint, not on time: a stuck cart can always be
   unlocked, and a late placement can never produce orders for an unlocked cart.
-- order-service gains an internal endpoint (`by-key/expire`) that only cart-service may call; internal routes are not
+- order-service has an internal endpoint (`by-key/expire`) that only cart-service may call; internal routes are not
   exposed publicly (`sa-multitenancy-security`).
 - A confirm or a release can be re-sent many times; inventory is idempotent for both (ADR 0006). Because no
   release is sent while a confirm has no reply (obligation 3), a release never overtakes a confirm.

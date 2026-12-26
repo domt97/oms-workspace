@@ -114,6 +114,7 @@ the caller (`order_transitions.actor_user_id`). Only orders whose stock was conf
 carries `note`, the shopper's note on the item or null (BR-CRT-09; oms-web does not show it yet); apart from that text, no
 customer or delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API (order-service `CLAUDE.md`). Routed
 by oms-gateway; called by oms-web's Seller Centre; actuator is on the management port only (9068), never routed.
+Its one internal endpoint, `by-key/expire`, is described under *The checkout (planned)*.
 
 | Method | Path | Answers |
 |--------|------|---------|
@@ -182,7 +183,7 @@ oms-gateway; used by the storefront of oms-web.
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
 | cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
 | cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, ADR 0011) | Whether the cart's items can be bought now. Details below |
-| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (planned) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout (planned)* |
+| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (**built** in order-service, not called yet) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout (planned)* |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (planned; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03). *The checkout (planned)* |
 
 **`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
@@ -301,14 +302,14 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 
 ### The checkout (planned)
 
-Not built (ADR 0011, part B, M1). Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
+Not built (ADR 0011, part B, M1), except `by-key/expire` in order-service. Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
 
 | Service | Method | Path | Request | Answers |
 |---|--------|------|---------|---------|
 | cart | POST | `/v1/cart/me/checkout` | `{cartId, version, pricesDigest, delivery, quotes[{storeId, quoteId}]}`, header `X-Expected-User` | 202 the checkout (below); 409 `CHECKOUT_CONTENT_CHANGED`, `CHECKOUT_IN_PROGRESS`, `CART_CHANGED`, `CHECKOUT_BLOCKED` or `PRICES_CHANGED`; 503 `CHECKOUT_NOT_OPEN` or `PRICE_UNKNOWN` |
 | cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout, kept 30 days; `status` null without one |
 | order | POST | `/v1/order/me/delivery-quotes` | `{address, stores[{merchantId, storeId}]}`, 1–10 stores; no name or phone | 200 `{quotes[]}`: per store `{storeId, quoteId, fee, currency}`, or `{storeId, code}` with `DELIVERY_UNAVAILABLE`; 503 `CHECKOUT_NOT_OPEN` |
-| order | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `{cartId, cartVersion}`; only client `cart-service` | 200 `{status, checkoutId, orders[], reasons[]}`; 404 the key belongs to another customer |
+| order | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `{cartId, cartVersion}`; only client `cart-service` | 200 `{status, checkoutId, orders[], reasons[]}`; 400 `VALIDATION_FAILED`; 401 / 403 (*Access*, below); 404 the key belongs to another customer; 503 `ORDER_BUSY` + `Retry-After` (nothing written) or `AUTH_UNAVAILABLE` |
 
 - **POST checkout, the shape (400, before anything else):** `delivery` has the shape and limits of `PlaceCheckout` (BR-ORD-15); `quotes` has 1–10 entries,
   each store once. `pricesDigest` may be null, when the page showed none. This body may have 16 KB.
@@ -350,7 +351,10 @@ Not built (ADR 0011, part B, M1). Both public paths are reached through oms-gate
 - **While `CHECKING_OUT`** every other write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written. An add answers in the order
   key → item (503, 404) → `CHECKOUT_IN_PROGRESS` → limits, so the repeat of an add that worked is still answered as usual.
 - **`by-key/expire`:** `status` is `PLACED`, `REJECTED`, `STALE`, `EXPIRED` or `PENDING`, with `orders` as in `CheckoutPlaced` and `reasons` as in
-  `CheckoutRejected`. Only `PENDING` is not final. It can be repeated.
+  `CheckoutRejected`; both lists are always there, and both are empty for `PENDING`, the only status that is not final. It can be repeated.
+  A key without a row is stored as `EXPIRED` with the reason `EXPIRED`, whatever its age. `cartVersion` is a whole number from 0, at most 18 digits.
+  *Access:* a service token (audience `oms-internal`) of the client named for the path in `app.security.internal-access` (401 without, 403 for another
+  client); an `/internal` path without an entry is 403 for everybody. Called only once every order-service instance has it (ADR 0007).
 
 ## REST — oms-gateway (`:8078`, the only edge)
 
