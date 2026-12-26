@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) only steps 1 to 4 of M1 are built.
+of part B (*Part B*) only steps 1 to 5 of M1 are built.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -128,7 +128,7 @@ quotes, cart, web. Off: cart first, then the quotes, then the listener once no c
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
 | M7 | The checks of gate D1, then the switches | real orders are open |
 
-Steps of M1; each can be deployed alone (1 to 4 are built):
+Steps of M1; each can be deployed alone (1 to 5 are built):
 1. oms-core 1.5.0: the client list per internal path (`InternalAccess`), which stores-service and inventory-service still have as copies; order-service is the third that needs it. Also `@CurrentCustomer`.
 2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
    a store's currency fixed after creation), a limit on parallel `order-quote` calls.
@@ -138,9 +138,11 @@ Steps of M1; each can be deployed alone (1 to 4 are built):
 4. cart-service: one migration (`V2`: statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
    oms-web: the text "Cannot be ordered, please remove it" for `PRICE_INVALID`, deployed before cart-service sends it. Notes are sent only when every
    cart-service instance is on this step: an older one ignores a note without an error.
-5. development: the connector for cart-service's outbox, registered after step 4 and before anything is written to it, and a
-   higher `max_connections` (open question 92).
-6. cart-service: the replies, the re-send and expire job (every order-service instance must have `by-key/expire` by then, ADR 0007); then the checkout endpoint, off.
+5. development: the connector `cart-outbox-cdc` for cart-service's outbox, and `max_connections` 200 (open question 92). An environment
+   registers the connector after step 4 and before anything is written to the outbox: a row written before the connector's
+   slot exists never reaches Kafka.
+6. cart-service: the replies, the re-send and expire job (every order-service instance must have `by-key/expire` by then, ADR 0007); then the checkout endpoint, off. It is
+   switched on only where the connector of step 5 is registered and its Verify (`development` `docs/connectors.md`) has passed.
 
 ## Consequences
 - One closed store or one sold-out item blocks the checkout of the whole cart until the shopper removes it, because a
