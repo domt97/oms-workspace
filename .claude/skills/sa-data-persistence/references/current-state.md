@@ -25,6 +25,6 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Tests: inventory-service has an `integrationTest` suite (Testcontainers Postgres, Flyway V1..Vn) covering its native SQL, constraints, JSONB and locks; which stores-service and order-service SQL is covered: `sa-testing-strategy`.
 
 ## Known gaps
-- `socketTimeout`: inventory-service and cart-service 15 s, customer-service 30 s; stores-service and order-service set none (open question 90).
+- `socketTimeout`: inventory-service, order-service and cart-service 15 s, customer-service 30 s; stores-service sets none (open question 90).
 - No `@Version` / optimistic locking anywhere (state is guarded with conditional UPDATEs instead).
 - stores-service's product, store and collection SQL (constraints, races, search filters) has no integration tests, except the cart read (`CartItemsIT`) and the store code and currency (`StoreCodeAndCurrencyIT`, `FlywayV18MigrationIT`); its member tables do.
