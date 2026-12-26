@@ -2,8 +2,8 @@
 
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
-`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` and its delivery quotes (off) are built; nothing calls them yet. Not built: the checkout in cart-service (ADR 0011, part B; the cart itself is built),
-the fee check at placement (an order's fee stays null, D2), cancel, the check for a changed price (BR-CRT-08), the note per
+`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` and its delivery quotes (off) are built; nothing calls them yet. A placement checks the shown fee and keeps it on the order. Not built: the checkout in cart-service (ADR 0011, part B; the cart itself is built),
+cancel, the check for a changed price (BR-CRT-08), the note per
 item in the cart and in the web (BR-CRT-09; order-service stores it and returns it to the store), and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
 Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04/08/09, BR-ORD-01..05, 08, 09, 10,
@@ -26,6 +26,7 @@ sequenceDiagram
     K-->>O: PlaceCheckout
     O->>O: look up checkout by (cartId, cartVersion)
     O->>S: order-quote per store (store snapshot and config, merchant status, open + reasons, local date, SKU prices) — outside the tx
+    O->>O: delivery partner (mock) per store, with the address: the fee must be the shown one, else rejected with DELIVERY_FEE_CHANGED, or DELIVERY_UNAVAILABLE without a fee (BR-PRC-03)
     O->>O: tx: insert checkout PENDING (unique key), one order per store PENDING, outbox ReserveStock × N, daily-cap slots last
     I-->>O: StockReserved × N (each in its own tx; the checkout row lock orders them)
     O->>O: tx (on the last one): every order PLACED, order numbers; outbox ConfirmStockReservation × N + CheckoutPlaced
@@ -77,7 +78,7 @@ Placement and expiry insert under the same unique key (`INSERT … ON CONFLICT D
 ## Rejections and timeouts
 
 - Any store or line fails a check (merchant suspended, store not `ACTIVE` or closed, daily cap, SKU, currency, fee
-  changed, stores-service unavailable) → nothing is reserved; `CheckoutRejected` with a reason per store or line.
+  changed, no delivery there, stores-service unavailable) → nothing is reserved; `CheckoutRejected` with a reason per store or line.
 - Once every store has answered its reserve (D3), any `StockReservationRejected` → every order of the checkout is
   rejected and every reservation released (all-or-nothing, BR-ORD-14); daily-cap slots are freed; one
   `CheckoutRejected` lists every reason (inventory's line reasons with store and SKU; `STALE_COMMAND` →

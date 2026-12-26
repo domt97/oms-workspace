@@ -1397,7 +1397,7 @@
       }
     ],
     "migrations": {
-      "latest": "V10__delivery_quotes.sql",
+      "latest": "V11__orders_fee_and_store_name.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",

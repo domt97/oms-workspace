@@ -35,7 +35,7 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V10__delivery_quotes.sql`)
+## Database tables (latest migration: `V11__orders_fee_and_store_name.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `delivery_quotes` (created in V10__delivery_quotes.sql)
