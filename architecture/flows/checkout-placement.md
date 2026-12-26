@@ -4,7 +4,7 @@ Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (lis
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
 `CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Not built: the checkout in cart-service (ADR 0011, part B; the cart itself is built),
 `by-key/expire`, delivery quotes (the fee stays null, D2), cancel, the check for a changed price (BR-CRT-08), the note per
-item (BR-CRT-09), and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
+item in the cart and in the web (BR-CRT-09; order-service stores it and returns it to the store), and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
 Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04/08/09, BR-ORD-01..05, 08, 09, 10,
 14..17, BR-MER-05, BR-STO-04/05/07/08, BR-PRC-01/03, BR-FUL-03.

@@ -1397,7 +1397,7 @@
       }
     ],
     "migrations": {
-      "latest": "V7__order_transitions_actor_user.sql",
+      "latest": "V8__order_lines_note.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",
