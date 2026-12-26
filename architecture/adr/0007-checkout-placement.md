@@ -119,10 +119,13 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). cart-service is built in two
   parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Not yet, decided 2026-12-25:* cart-service refuses a checkout while a price differs from the one shown or cannot be read
-  (BR-CRT-08), and each line of `PlaceCheckout` carries the shopper's optional note, kept on the order line (BR-CRT-09).
-  order-service must read it before cart-service sends it: it ignores unknown
-  fields, so the note would be lost without an error. The note joins the content hash, which names each line field, and
-  changing a note raises the cart version; otherwise the same key with another note would count as the same content (BR-ORD-05).
+  (BR-CRT-08).
+- *Item note (decided 2026-12-25):* each line of `PlaceCheckout` may carry the shopper's note, kept on the order line (BR-CRT-09).
+  order-service reads and stores it and returns it to the store's staff; cart-service does not send it yet. The note is part of the content hash, only when
+  there is one, so a command without notes keeps the hash it had before; changing a note must raise the cart version, otherwise
+  the same key with another note is answered `CONTENT_MISMATCH` (BR-ORD-05). An order-service instance older than this ignores the note
+  without an error and cannot number an order of a store whose code has `_` (BR-STO-01). So `PlaceCheckout` is switched on, and notes are
+  sent, only when **every** instance is on it (migration `V8`); a rollback below that needs the listener off and no `PENDING` checkout left.
 - *Expired checkouts (design, 2026-12-25; not built):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
   content hash is compared. `by-key/expire` knows only the key, so such a row has no content hash and no `causation_id`; compared first,
   every late copy would be answered `CONTENT_MISMATCH` and raise a false alert. All other rows keep both.

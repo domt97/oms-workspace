@@ -33,7 +33,7 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V7__order_transitions_actor_user.sql`)
+## Database tables (latest migration: `V8__order_lines_note.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `order_lines` (created in V3__orders.sql)
