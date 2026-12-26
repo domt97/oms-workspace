@@ -1,14 +1,14 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) only steps 1 and 2 of M1 and, of step 3, all but the fee check at placement are built.
+of part B (*Part B*) only steps 1 to 3 of M1 are built.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
 ## Context
 The shopper's cart is kept in one browser: it is gone on another device, and its checks run in the page. BR-CRT-01..06 ask for a
 cart on the server. The real checkout behind it still waits for the go-live gate D1 (ADR 0007): cancel,
-the delivery fee at placement, the customer's order view and the confirmed email are not built. The cart itself needs none of them.
+the booking of the delivery, the customer's order view and the confirmed email are not built. The cart itself needs none of them.
 
 ## Decision
 **Decisions of the product owner.**
@@ -116,7 +116,7 @@ request is compared with it; a decided checkout answers with its state whatever 
 
 **Switches.** One flag opens cart-service's checkout, another one order-service's delivery quotes: oms-gateway already routes both paths. The reply
 consumers and the re-send job always run, so closing the checkout never leaves a cart locked. On: connectors, order-service's listener,
-quotes, cart, web. Off: cart first, then the listener once no cart is `CHECKING_OUT`.
+quotes, cart, web. Off: cart first, then the quotes, then the listener once no cart is `CHECKING_OUT`.
 
 | Milestone | Content | It shows |
 |---|---|---|
@@ -128,13 +128,13 @@ quotes, cart, web. Off: cart first, then the listener once no cart is `CHECKING_
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
 | M7 | The checks of gate D1, then the switches | real orders are open |
 
-Steps of M1; each can be deployed alone (1, 2 and, of 3, all but the fee check at placement are built):
+Steps of M1; each can be deployed alone (1, 2 and 3 are built):
 1. oms-core 1.5.0: the client list per internal path (`InternalAccess`), which stores-service and inventory-service still have as copies; order-service is the third that needs it. Also `@CurrentCustomer`.
 2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
    a store's currency fixed after creation), a limit on parallel `order-quote` calls.
 3. order-service, one PR each: the note, read before cart-service sends it, and `_` in the order number's store code (BR-ORD-10), built; `by-key/expire`, open to
    cart-service only, built; the delivery quotes, off, with their own limit
-   on `order-quote` calls (open question 92), built; the fee check at placement.
+   on `order-quote` calls (open question 92), built; the fee check at placement, built.
 4. cart-service: one migration (statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
    oms-web: the text "cannot be ordered, please remove it" for `PRICE_INVALID`, before cart-service sends it.
 5. development: the connector for cart-service's outbox, registered after step 4 and before anything is written to it, and a
