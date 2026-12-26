@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) only steps 1 to 3 of M1 are built.
+of part B (*Part B*) only steps 1 to 4 of M1 are built.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -30,8 +30,8 @@ commands sent while order-service's listener is off would wait in the topic and 
 (system rule 4): every statement of a request filters by the `customer_id` taken from the token, or by the id of a cart read
 that way; only the housekeeping works across customers, and no merchant can read a cart.
 
-**One live cart per customer**, by a partial unique index, not by a check in code. A cart is `ACTIVE`, later
-`CHECKING_OUT` and `CHECKED_OUT` (part B), or `ABANDONED`. Its version rises with every change; cart id + version is
+**One live cart per customer**, by a partial unique index, not by a check in code. A cart is `ACTIVE`,
+`CHECKING_OUT` or `CHECKED_OUT` (part B; nothing sets these two yet), or `ABANDONED`. Its version rises with every change; cart id + version is
 the checkout key (BR-ORD-05). Reading never creates a cart.
 
 **Facts are read, not copied.** A cart line keeps merchant, store, product, SKU and quantity. The store's name and the item's names, photo and price from
@@ -105,7 +105,7 @@ the answer says that it is an earlier one. Other delivery data never replace wha
 decided, so the page must tell the shopper that the first request counts.
 
 **A cart being ordered cannot change.** Every other write is refused with 409 `CHECKOUT_IN_PROGRESS` (only the repeat of an add that worked is answered as usual), reading still works, and the 7 days do not
-apply. A unique index allows one cart per customer that is `ACTIVE` or `CHECKING_OUT`, so no second cart can start meanwhile. Only a final outcome
+apply. A unique index (`uk_carts_open`) allows one cart per customer that is `ACTIVE` or `CHECKING_OUT`, so no second cart can start meanwhile. Only a final outcome
 ends the lock (ADR 0007): `CheckoutPlaced`, a `CheckoutRejected` **with a `checkoutId`** (`CONTENT_MISMATCH` has none), or the answer of
 `by-key/expire`. A rejected cart opens again with version + 1 and a new activity time.
 
@@ -128,15 +128,16 @@ quotes, cart, web. Off: cart first, then the quotes, then the listener once no c
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
 | M7 | The checks of gate D1, then the switches | real orders are open |
 
-Steps of M1; each can be deployed alone (1, 2 and 3 are built):
+Steps of M1; each can be deployed alone (1 to 4 are built):
 1. oms-core 1.5.0: the client list per internal path (`InternalAccess`), which stores-service and inventory-service still have as copies; order-service is the third that needs it. Also `@CurrentCustomer`.
 2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
    a store's currency fixed after creation), a limit on parallel `order-quote` calls.
 3. order-service, one PR each: the note, read before cart-service sends it, and `_` in the order number's store code (BR-ORD-10), built; `by-key/expire`, open to
    cart-service only, built; the delivery quotes, off, with their own limit
    on `order-quote` calls (open question 92), built; the fee check at placement, built.
-4. cart-service: one migration (statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
-   oms-web: the text "cannot be ordered, please remove it" for `PRICE_INVALID`, before cart-service sends it.
+4. cart-service: one migration (`V2`: statuses, note, checkout table, outbox table), the note, the digest and the locked cart; nothing writes to the outbox yet.
+   oms-web: the text "Cannot be ordered, please remove it" for `PRICE_INVALID`, deployed before cart-service sends it. Notes are sent only when every
+   cart-service instance is on this step: an older one ignores a note without an error.
 5. development: the connector for cart-service's outbox, registered after step 4 and before anything is written to it, and a
    higher `max_connections` (open question 92).
 6. cart-service: the replies, the re-send and expire job (every order-service instance must have `by-key/expire` by then, ADR 0007); then the checkout endpoint, off.

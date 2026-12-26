@@ -72,8 +72,9 @@ owns or reads a cart. Port 8108, DB `cart`. Used by the storefront of oms-web, t
 
 | Aggregate | Holds | Tables |
 |-----------|-------|--------|
-| `Cart` (+ `CartLine`) | At most one live cart per `CustomerId`, with items of up to 10 stores; `version` rises with every change of the lines; closed after 168 hours without activity, deleted 30 days later | `carts`, `cart_lines` |
+| `Cart` (+ `CartLine`) | At most one live cart per `CustomerId`, with items of up to 10 stores and a note per line; `version` rises with every change of the lines; no change while an order is being placed (`CHECKING_OUT`); closed after 168 hours without activity, deleted 30 days later | `carts`, `cart_lines` |
 | – (keys of adds) | The `Idempotency-Key` of each successful add with its content, for 24 hours | `cart_add_keys` |
+| – (checkouts; not written yet) | One per cart and version: what was sent, only while it is open, then the outcome (ADR 0011, part B) | `cart_checkouts`; `outbox_events` for `PlaceCheckout` |
 
 **Reads, never copies:** prices, status and opening hours from stores-service, stock from inventory-service, each time the cart is opened. A
 line keeps only the store name, product and SKU names, photo and price of the time it was added.
@@ -93,7 +94,7 @@ Full target picture (subdomains, context map, roadmap): `vision.md`.
 
 | Context | Expected responsibility | Evidence in code |
 |---------|------------------------|------------------|
-| Cart's checkout (in `cart-service`; ADR 0011, part B) | Locks the cart and sends `PlaceCheckout` (ADR 0007) | none yet |
+| Cart's checkout (in `cart-service`; ADR 0011, part B) | Locks the cart and sends `PlaceCheckout` (ADR 0007) | the tables (`V2`) and the locked cart; nothing starts a checkout yet |
 | Order (`order-service`, `repos/order-service`, port 8068, DB `orders`: `outbox_events`, `checkouts`, `orders`, `order_lines`, `store_day_counters`, `order_transitions`, `delivery_quotes` (the fees shown to a customer), `store_access` (a read model of stores-service's memberships from `MerchantMemberChanged`, ADR 0008; not the source of truth); **checkout intake, placement and store accept/reject built** — PlaceCheckout consumed (listener off until the go-live gates, D1), orders placed, the stock saga to CONFIRMED with reserve timeout and confirm/release re-send; then auto-accept or the store's accept/reject over REST (`/v1/order/merchants/{merchantId}/stores/{storeId}/orders`, `integration.md`; a user token and a `store_access` check on every call, the caller recorded on staff decisions) with the 5-minute deadline job; the `orders` row carries the acceptance snapshot and decision (V4; their CHECKs V5); the internal `by-key/expire`, which ends the wait for an unanswered checkout, and the delivery quotes for a customer (off; nothing calls either yet); a placement checks the shown fee and keeps it on the order; cancel and the delivery itself not built) | Checkout placement and the order saga: one order per store, line snapshots, stock commands (ADR 0006), accept/reject, mock delivery partner, COD reconciliation (ADR 0007) | inventory's stock command consumers (ADR 0006), `OrderId` in oms-core |
 | Edge (`oms-gateway`, port 8078; ADR 0009) | The only edge: routes, sign-in and the account actions, the session of staff and customers in Redis (cookie, CSRF), the tokens kept server-side and relayed, the per-address limits (BR-USR-10), the audit (BR-USR-12); no domain model, no business data | none yet |
 | Promotion (`promotion-service`) | Pricing rules / discounts | Empty `PromotionServiceClient` |
