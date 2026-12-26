@@ -7,6 +7,7 @@
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `CheckoutExpiryInternalController#expire` |
+| public | POST | `/v1/order/me/delivery-quotes` | `DeliveryQuoteController#quote` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | `StoreOrderController#list` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | `StoreOrderController#get` |
 | public | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | `StoreOrderController#accept` |
@@ -34,9 +35,10 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V9__checkouts_expired_without_content.sql`)
+## Database tables (latest migration: `V10__delivery_quotes.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
+- `delivery_quotes` (created in V10__delivery_quotes.sql)
 - `order_lines` (created in V3__orders.sql)
 - `order_transitions` (created in V3__orders.sql)
 - `orders` (created in V3__orders.sql)
@@ -60,10 +62,13 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 - `HandleStockReplyUseCase`
 - `ListStoreOrdersUseCase`
 - `PlaceCheckoutUseCase`
+- `PurgeDeliveryQuotesUseCase`
+- `QuoteDeliveryUseCase`
 - `RejectOrderUseCase`
 - `RejectOverdueOrdersUseCase`
 - `ResendStockCommandsUseCase`
 
 ## Outbound clients (ports to other services)
 
+- `DeliveryPartnerClient`
 - `OrderQuoteClient`
