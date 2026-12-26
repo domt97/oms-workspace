@@ -243,13 +243,13 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 |--------|------|---------|---------|
 | GET | `/v1/cart/me` | – | 200 the cart (below); no cart: 200 with no lines, nothing created |
 | GET | `/v1/cart/me/summary` | – | 200 the short form, from the cart database only; not activity (BR-CRT-05) |
-| POST | `/v1/cart/me/lines` | `{merchantId, storeId, productId, sku, quantity}`, header `Idempotency-Key` (a UUID) | 200 the short form + `line`; 404 `ITEM_NOT_FOUND`; 409 `CART_FULL`, `CART_STORES_FULL` or `IDEMPOTENCY_KEY_REUSED`; 503 `STORE_UNAVAILABLE` + `Retry-After` (nothing written) |
-| PUT | `/v1/cart/me/lines/{lineId}` | `{quantity}` 1–99 | 200 the short form + `line`; 404 `LINE_NOT_FOUND` |
-| DELETE | `/v1/cart/me/lines/{lineId}` | – | 200 the short form, also when the line is gone |
-| POST | `/v1/cart/me/clear` | `{cartId, version}` | 200 the short form, also when the cart is already empty; 409 `CART_CHANGED` (nothing removed) |
+| POST | `/v1/cart/me/lines` | `{merchantId, storeId, productId, sku, quantity}`, header `Idempotency-Key` (a UUID) | 200 the short form + `line`; 404 `ITEM_NOT_FOUND`; 409 `CHECKOUT_IN_PROGRESS`, `CART_FULL`, `CART_STORES_FULL` or `IDEMPOTENCY_KEY_REUSED`; 503 `STORE_UNAVAILABLE` + `Retry-After` (nothing written) |
+| PUT | `/v1/cart/me/lines/{lineId}` | `{quantity, note?}`, quantity 1–99 | 200 the short form + `line`; 404 `LINE_NOT_FOUND`; 409 `CHECKOUT_IN_PROGRESS` |
+| DELETE | `/v1/cart/me/lines/{lineId}` | – | 200 the short form, also when the line is gone; 409 `CHECKOUT_IN_PROGRESS` |
+| POST | `/v1/cart/me/clear` | `{cartId, version}` | 200 the short form, also when the cart is already empty; 409 `CHECKOUT_IN_PROGRESS`, or `CART_CHANGED` (nothing removed) |
 
 - **Order of the answers:** 415 or 413 → 401 → 403 (a `sub` that is not a UUID) → 400 `VALIDATION_FAILED` → 409
-  `SIGNED_IN_USER_CHANGED` → the call's own answers; for an add: the key → the item (503, 404) → the limits (409).
+  `SIGNED_IN_USER_CHANGED` → the call's own answers; for an add: the key → the item (503, 404) → `CHECKOUT_IN_PROGRESS` → the limits (409).
   This is cart-service's own order: through oms-gateway its CSRF, session and unavailable answers come first.
 - **Every call** can answer 503 `CART_BUSY` + `Retry-After: 1` (database busy or not reachable; a write may have been
   saved; repeating the same call is safe, an add with the same key) and 503 `AUTH_UNAVAILABLE` + `Retry-After` (no
@@ -264,6 +264,10 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
   `atMaximum` = the quantity is 99.
 - **`version`** rises with every change of the lines, and only that or opening the cart renews the 7 days. A call that changes nothing (a
   repeated DELETE, the same quantity again) leaves both as they are.
+- **The note** (PUT, BR-CRT-09): absent keeps it, null or blank removes it, whatever its length; more than 100 code points, a NUL, an unpaired
+  surrogate or anything but a text → 400. A changed note raises `version`; quantity and note together raise it once. An add of the same item keeps the note.
+- **While an order is being placed** (`status` is `CHECKING_OUT`; nothing sets it yet) every write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written, also one that
+  would change nothing; for an add see *Order of the answers*. Only the repeat of an add that worked is answered as usual. Such a cart is never past its 7 days.
 - **A cart past its 7 days** (BR-CRT-05) counts as closed for every call, also before the job has closed it: GET answers no
   cart and `closedCart`, `summary` counts 0 (it writes nothing), an add starts a new cart, PUT answers 404
   `LINE_NOT_FOUND`, DELETE and `clear` answer 200 without a cart.
@@ -275,7 +279,7 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
     suspended).
   - 503 `STORE_UNAVAILABLE`: stores-service did not answer within 1.5 s, or its answer lacks something, the price included.
   - A SKU that is in the cart but now belongs to another product (BR-CAT-09 prevents it): the line takes the new product
-    and only the added quantity.
+    and only the added quantity, and loses its note.
   - 409 `CART_FULL`: item 101. 409 `CART_STORES_FULL`: store 11 (BR-CRT-07).
 - **`Idempotency-Key`** counts per customer and is kept 24 hours. The same key with the same content adds nothing and
   answers the cart as it is now, with `line` null when it has gone, also while stores-service is down; with other
@@ -283,10 +287,13 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
   "Add", sends no second add while one is running, and keeps the key only to repeat that add while its
   outcome is open (no answer, a 5xx, or a refusal before the add was looked at, such as 401).
 - **The cart** (GET) is the short form plus:
+  - `status`: `ACTIVE` or `CHECKING_OUT`, null without a cart;
+  - `pricesDigest`: one opaque value for the version and the quantity, current price and currency of each line; null when the cart is empty, or a line has no usable
+    current price or is no longer `ACTIVE`. The checkout will send it back (BR-CRT-08);
   - `stores[]` {`merchantId`, `storeId`, `storeName`, `flags`, `blocked`, `currency`, `subtotal`, `lines[]`};
-  - `lines[]` {`lineId`, `productId`, `sku`, `productName`, `skuName`, `thumbnailUrl`, `quantity`, `price`, `currency`,
+  - `lines[]` {`lineId`, `productId`, `sku`, `productName`, `skuName`, `thumbnailUrl`, `quantity`, `note`, `price`, `currency`,
     `lineTotal`, `priceWhenAdded`, `availableQuantity`, `flags`, `blocked`}. `availableQuantity` is sent only from 0 to
-    5, else null (BR-CAT-04). `price` is the current one; when there is none (unknown, or the item has gone) it is
+    5, else null (BR-CAT-04). `price` is the current one; when there is none (unknown, not usable, or the item has gone) it is
     `priceWhenAdded`. A product or SKU that is no longer `ACTIVE` keeps the name, photo and price saved when it was added;
   - `subtotal`, `total` and `currency` cover every line, blocked ones too, because a checkout sends every line. They are
     null where the lines have more than one currency; `total` and `currency` of a cart without lines are null too, not 0;
@@ -300,11 +307,11 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 | On | Blocks the checkout | Does not block |
 |----|---------------------|----------------|
 | a store | `STORE_INACTIVE`, `STORE_CLOSED`, `MERCHANT_SUSPENDED` | `STORE_UNKNOWN` (stores-service did not answer) |
-| a line | `UNKNOWN_SKU` (removed, now of another product, no stock record, or its store was not found), `PRODUCT_INACTIVE`, `CURRENCY_MISMATCH`, `NOT_ORDERABLE` (the stock record is inactive), `INSUFFICIENT_STOCK` (sold out when `availableQuantity` is 0) | `PRICE_CHANGED` (current price ≠ `priceWhenAdded`, or its currency differs: open question 93), `PRICE_UNKNOWN` (also when the item has no price), `STOCK_UNKNOWN` |
+| a line | `UNKNOWN_SKU` (removed, now of another product, no stock record, or its store was not found), `PRODUCT_INACTIVE`, `CURRENCY_MISMATCH`, `NOT_ORDERABLE` (the stock record is inactive), `INSUFFICIENT_STOCK` (sold out when `availableQuantity` is 0), `PRICE_INVALID` (stores-service answered with the item, but its price, currency or a text cannot be used, or it has no price: waiting does not help) | `PRICE_CHANGED` (current price ≠ `priceWhenAdded`, or its currency differs: open question 93), `PRICE_UNKNOWN` (stores-service did not answer, or left out the item or a field it always has), `STOCK_UNKNOWN` |
 
 ### The checkout (planned)
 
-Not built (ADR 0011, part B, M1), except order-service's two endpoints: `by-key/expire`, and the delivery quotes, which are off (`DELIVERY_QUOTES_ENABLED`). Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
+Not built (ADR 0011, part B, M1), except what the cart needs for it (the note, `status`, `pricesDigest` and the refused writes: *REST — cart-service*) and order-service's two endpoints: `by-key/expire`, and the delivery quotes, which are off (`DELIVERY_QUOTES_ENABLED`). Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
 
 | Service | Method | Path | Request | Answers |
 |---|--------|------|---------|---------|
@@ -347,13 +354,6 @@ Not built (ADR 0011, part B, M1), except order-service's two endpoints: `by-key/
   is `PLACING`, `PLACED` or `REJECTED`; the reasons are those of `CheckoutRejected`. The POST's 202 always has `repeated`: true when an
   earlier request had started this checkout, else false; the GET does not have it. It never repeats the delivery data. A
   client that does not know a reason shows a general text.
-- **The cart** gains `status` (`ACTIVE` or `CHECKING_OUT`), `pricesDigest` (opaque; null when the cart is empty or a line has no usable
-  current price) and `note` on each line. The new flag `PRICE_INVALID` blocks: stores-service answered with the item, but its price, currency or a text
-  cannot be used, so waiting does not help. `PRICE_UNKNOWN` then only means that stores-service did not answer, or left the item out.
-- **PUT `/v1/cart/me/lines/{lineId}`** gains an optional `note` (BR-CRT-09): absent keeps it, null or blank removes it; more than
-  100 code points, a NUL or an unpaired surrogate → 400. A changed note raises `version`.
-- **While `CHECKING_OUT`** every other write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written. An add answers in the order
-  key → item (503, 404) → `CHECKOUT_IN_PROGRESS` → limits, so the repeat of an add that worked is still answered as usual.
 - **`by-key/expire`:** `status` is `PLACED`, `REJECTED`, `STALE`, `EXPIRED` or `PENDING`, with `orders` as in `CheckoutPlaced` and `reasons` as in
   `CheckoutRejected`; both lists are always there, and both are empty for `PENDING`, the only status that is not final. It can be repeated.
   A key without a row is stored as `EXPIRED` with the reason `EXPIRED`, whatever its age. `cartVersion` is a whole number from 0, at most 18 digits.

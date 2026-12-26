@@ -23,11 +23,13 @@
 
 - none
 
-## Database tables (latest migration: `V1__carts.sql`)
+## Database tables (latest migration: `V2__checkout.sql`)
 
 - `cart_add_keys` (created in V1__carts.sql)
+- `cart_checkouts` (created in V2__checkout.sql)
 - `cart_lines` (created in V1__carts.sql)
 - `carts` (created in V1__carts.sql)
+- `outbox_events` (created in V2__checkout.sql)
 
 ## Aggregates / domain models
 
@@ -36,10 +38,14 @@
 - `CartFacts`
 - `CartLine`
 - `CartPage`
+- `CartStatus`
 - `CurrencyRules`
 - `Item`
 - `ItemSnapshot`
 - `LineFlag`
+- `Note`
+- `NoteChange`
+- `PricesDigest`
 - `Quantity`
 - `SkuCode`
 - `StockFacts`

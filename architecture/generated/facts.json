@@ -81,10 +81,14 @@
       "CartFacts",
       "CartLine",
       "CartPage",
+      "CartStatus",
       "CurrencyRules",
       "Item",
       "ItemSnapshot",
       "LineFlag",
+      "Note",
+      "NoteChange",
+      "PricesDigest",
       "Quantity",
       "SkuCode",
       "StockFacts",
@@ -97,11 +101,15 @@
     "contract_events_missing": [],
     "listeners": [],
     "migrations": {
-      "latest": "V1__carts.sql",
+      "latest": "V2__checkout.sql",
       "tables": [
         {
           "created_in": "V1__carts.sql",
           "table": "cart_add_keys"
+        },
+        {
+          "created_in": "V2__checkout.sql",
+          "table": "cart_checkouts"
         },
         {
           "created_in": "V1__carts.sql",
@@ -110,6 +118,10 @@
         {
           "created_in": "V1__carts.sql",
           "table": "carts"
+        },
+        {
+          "created_in": "V2__checkout.sql",
+          "table": "outbox_events"
         }
       ]
     },

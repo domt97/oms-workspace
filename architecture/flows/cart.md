@@ -1,7 +1,7 @@
 # Flow: Cart (add, view, close)
 
-Status: **built** (ADR 0011, part A). The checkout page of oms-web is a demo that empties this cart; the real one:
-`checkout-placement.md`. Rules: BR-CRT-01..03, 05..07, BR-USR-02, BR-CAT-04.
+Status: **built** (ADR 0011, part A). Of part B the locked cart, the note per item and the `pricesDigest` are built, but nothing starts or ends a checkout yet. The checkout page of oms-web is a demo that empties this cart; the real one:
+`checkout-placement.md`. Rules: BR-CRT-01..09, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart
 
@@ -28,7 +28,7 @@ sequenceDiagram
     and
         C->>I: POST /internal/v1/inventory/availability
     end
-    C-->>L: lines by store, current prices, flags
+    C-->>L: lines by store, current prices, flags, pricesDigest
 ```
 
 No database connection is held during the calls to other services. The calls run side by side, 1.5 seconds each and 2 seconds
@@ -50,15 +50,19 @@ together.
 | The same add sent twice with one key | Unique key: the second waits, then answers the current cart |
 | Two devices add the same item | The cart row is locked: both count, at most 99 |
 | Two devices set a quantity | A value is set, not added: the last one wins |
-| Two first adds at once | One live cart per customer (unique index): the loser uses the winner's cart |
+| Two first adds at once | One open cart per customer (unique index): the loser uses the winner's cart |
 | Add against the job that closes carts | The cart row is locked: the add uses the cart, or starts a new one when it was just closed |
 | Emptying the cart while another device adds | The version differs: 409 `CART_CHANGED`, nothing removed. The page got version and lines from one statement, so it never empties a line it did not show |
 | Setting a quantity or removing a line, against emptying the cart | The cart row is locked. Emptying first: the quantity gets 404 `LINE_NOT_FOUND`, the removal 200. Emptying second: 409 `CART_CHANGED`, nothing removed (200 when the removal left the cart empty) |
 | Setting a quantity or removing a line, against the job | The cart row is locked. Job first: 404 or 200 as above. Job second: the cart was just used, so the job checks the time again under the lock and leaves it open |
 | Opening the cart against the job | The activity is noted only on a cart that is live and not overdue. When no row changes, the cart is read again and shown as closed |
+| Any change against a checkout that starts (nothing starts one yet) | The cart row is locked. Checkout first: 409 `CHECKOUT_IN_PROGRESS`, nothing written, and the key of an add stays free. Change first: the version differs, so the checkout is refused |
+| Any change against a checkout that ends (nothing ends one yet) | The cart row is locked. Ordered: an add starts a new cart, a quantity gets 404, a removal 200. Refused: the cart is open again with a new version, so the change counts, but emptying the old version gets 409 `CART_CHANGED` |
+| Opening the cart against a checkout that starts | When its activity cannot be noted any more, the cart is read again and shown with `status` `CHECKING_OUT` |
 | Opening the cart while another device changes it | The page shows the cart before or after the change, never a mix |
 
 ## The 7 days (BR-CRT-05)
 Minh adds 3 items on 1 March and opens the cart page on 5 March: the 7 days start again. If Minh comes back on 13 March, the cart is
 empty and the page says that it was closed after 7 days. The badge with the number of items does not count as activity,
 because the storefront loads it without the shopper opening the cart. A cart that is overdue counts as closed for every call, also before the job has run.
+While an order is being placed from a cart the 7 days do not count.
