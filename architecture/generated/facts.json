@@ -316,6 +316,12 @@
     ],
     "connectors": [
       {
+        "database": "cart",
+        "name": "cart-outbox-cdc",
+        "publication": "debezium_cart_publication",
+        "slot": "debezium_cart_slot"
+      },
+      {
         "database": "inventory",
         "name": "inventory-outbox-cdc",
         "publication": "debezium_inventory_publication",
