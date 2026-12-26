@@ -8,7 +8,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 **Paths**
 - stores-service: `/v1/store/merchants/{merchantId}/stores/{storeId}/...` (controllers under `infrastructure/rest/api`, class-level `@RequestMapping("/v1/store")`). Internal: `/internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (`OrderQuoteInternalController` under `infrastructure/rest/internal`, `@Hidden`; a read sent as `POST` because of the SKU list) and `/internal/v1/store/cart-items` (`CartItemsInternalController`, the same way; merchants and stores in the body, because one call reads up to 10 stores).
 - inventory-service: seller paths under `/v1/inventory/merchants/{merchantId}/stores/{storeId}/...` (`StoreInventoryController`); the anonymous storefront read under `/v1/inventory/inventories/products/{productId}`, without a merchant (open question 6). Internal (`@Hidden`): `/internal/v1/inventory/inventories` (`InventoryInternalController`) and `/internal/v1/inventory/availability` (`AvailabilityInternalController`, a read sent as `POST`, shaped like `cart-items`).
-- A customer's own data has `me` in the path and no customer id: `/v1/customer/me`, `/v1/cart/me/...`; the customer comes from the token.
+- A customer's own data has `me` in the path and no customer id: `/v1/customer/me`, `/v1/cart/me/...`, `/v1/order/me/delivery-quotes`; the customer comes from the token.
 - Prefix convention: `/v<major>/<service>/...` for public APIs and `/internal/v<major>/<service>/...` for service-to-service calls. `architecture/generated/<service>.md` lists every endpoint with its visibility.
 
 **Validation and errors**

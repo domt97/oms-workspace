@@ -1397,11 +1397,15 @@
       }
     ],
     "migrations": {
-      "latest": "V9__checkouts_expired_without_content.sql",
+      "latest": "V10__delivery_quotes.sql",
       "tables": [
         {
           "created_in": "V2__checkouts.sql",
           "table": "checkouts"
+        },
+        {
+          "created_in": "V10__delivery_quotes.sql",
+          "table": "delivery_quotes"
         },
         {
           "created_in": "V3__orders.sql",
@@ -1430,6 +1434,7 @@
       ]
     },
     "outbound_clients": [
+      "DeliveryPartnerClient",
       "OrderQuoteClient"
     ],
     "published_events": [
@@ -1475,6 +1480,14 @@
         "visibility": "internal"
       },
       {
+        "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/DeliveryQuoteController.java",
+        "handler": "DeliveryQuoteController#quote",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/order/me/delivery-quotes",
+        "visibility": "public"
+      },
+      {
         "file": "order-service/src/main/java/com/dotran/oms/order/infrastructure/rest/api/StoreOrderController.java",
         "handler": "StoreOrderController#list",
         "hidden": false,
@@ -1516,6 +1529,8 @@
       "HandleStockReplyUseCase",
       "ListStoreOrdersUseCase",
       "PlaceCheckoutUseCase",
+      "PurgeDeliveryQuotesUseCase",
+      "QuoteDeliveryUseCase",
       "RejectOrderUseCase",
       "RejectOverdueOrdersUseCase",
       "ResendStockCommandsUseCase"

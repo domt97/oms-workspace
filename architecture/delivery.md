@@ -26,7 +26,10 @@ releasing oms-core.
 - Infra: `cd repos/development/docker && docker compose up -d`, then Terraform in `repos/development/docker/infra/local`.
   Keycloak (sign-in, http://localhost:8180) needs up to a minute to become healthy; an optional git-ignored
   `repos/development/docker/keycloak/secrets/keycloak.env` overrides its local secrets (`development` `docs/local-data.md`, *Keycloak*).
-- Service: `./gradlew bootRun --args='--spring.profiles.active=localdev'`. Swagger at `/swagger-ui.html`. auth-service
+- Backend services in Docker: `cd repos/development/docker && ./apps.sh up` builds and starts all seven next to the infrastructure (one that already
+  runs outside Docker is left there), or only those named. Each of the seven repos has a `Dockerfile` that copies the jar built by Gradle. More than three services need Docker Desktop to have
+  10 GB of memory (`development` `docs/local-apps.md`).
+- One service from Gradle: `./gradlew bootRun --args='--spring.profiles.active=localdev'`. Swagger at `/swagger-ui.html`. auth-service
   (8088) has no Swagger (internal endpoints only) and needs the local Keycloak (Redis is optional: without it the sign-in counter fails open); outside `localdev` its secrets
   have no default (auth-service `CLAUDE.md`, *Build & run*). customer-service (8098) needs only the local Postgres and Keycloak.
   cart-service (8108) needs them too; without stores-service nothing can be added, and without inventory-service the stock shows as unknown.

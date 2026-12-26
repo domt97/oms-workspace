@@ -1,8 +1,8 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
-Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), and 2026-12-25 (D1 gate: delivery; a price check and item notes). Built in order-service: intake (pre-reserve
+Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), and 2026-12-26 (one quote per fee shown). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job, and `by-key/expire`. Not built: the checkout in cart-service (ADR 0011, part B), cancel,
+the store's accept/reject with its deadline job, `by-key/expire`, and the delivery quotes (off). Not built: the fee check at placement, the checkout in cart-service (ADR 0011, part B), cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -111,8 +111,8 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
 - *Counters:* "`store_id` order" is Postgres's uuid order, which is the order of the uuid's text form (not Java's
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
-  `CONFIRM_SENT`. The delivery fee stays null until delivery quotes exist (D2). `PlaceCheckout` stays off until
-  cancel, delivery quotes, `by-key/expire` (built), cart-service and ADR 0008's rollout up to its step 10 (store staff
+  `CONFIRM_SENT`. An order's delivery fee stays null until the fee check at placement is built (D2). `PlaceCheckout` stays off until
+  cancel, delivery quotes (built, without the check at placement), `by-key/expire` (built), cart-service and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
@@ -133,7 +133,11 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   key, then answers 503 and has written nothing. An order-service instance older than this cannot read an `EXPIRED` row: the command for that key ends in
   `PlaceCheckout.DLT`. So cart-service's expiry job starts only when **every** instance is on it; a rollback below that needs the job off first, and no
   `PlaceCheckout` still to come for an expired key.
-- *Delivery quotes (design, 2026-12-25; not built):* a quote belongs to one customer, merchant and store and is kept 24 hours, without the address it was asked for. At placement order-service asks
+- *Delivery quotes (decided 2026-12-25, refined 2026-12-26; built, off):* a quote belongs to one customer, merchant and store and counts for 24 hours. It is stored without the address it was asked for:
+  one row means "this customer was shown this fee". Asking again with an unchanged fee keeps the row and its id and starts the 24 hours again, so a second tab or a reload
+  neither invalidates a shown fee nor adds a row; another fee is another row. The mock partner charges a flat 25,000 VND per order (decided 2026-12-26), a setting.
+  Without the profile `mock-delivery` there is no partner, and order-service does not start with the quotes or the `PlaceCheckout` listener switched on.
+- *The fee check (not built):* at placement order-service asks
   the partner again for the real address and compares. A quote that is unknown, gone, or of another customer or store is never trusted: the shown fee
   is then not known, so the checkout is rejected with `DELIVERY_FEE_CHANGED` and the current fee, and the client reads the cart again and asks for new quotes. After more than
   24 hours on one page the shopper therefore confirms once more, also when the fee is the same.
