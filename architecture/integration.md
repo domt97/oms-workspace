@@ -28,7 +28,7 @@ validate it (oms-core `MdcPropagation.restore`). It is not part of the payload s
 | `ProductCreated` | stores-service (`OutboxEventHelper`, on create + import) | Outbox → Debezium `EventRouter` → Kafka | inventory-service `ProductCreatedConsumer` (group `product-consumer`, topic `ProductCreated`) | `eventId, eventType, occurredAt, merchantId, storeId, productId, skus[]`; key = `aggregate_id` (productId) | Live |
 | `ProductUpdated` | stores-service (`OutboxEventHelper`, on update-product PUT) | Outbox → Debezium `EventRouter` → Kafka | inventory-service `ProductUpdatedConsumer` (group `inventory-product-updated`, topic `ProductUpdated`) | snapshot of catalog fields: `eventId, eventType, occurredAt, merchantId, storeId, productId, version, status, name, categoryId, skus[{id, sku, name, status, price, currency}]`; key = productId. Schema: `contracts/events/ProductUpdated.schema.json` | **Built** ([flow](flows/product-updated.md)) |
 | `MerchantMemberChanged` | stores-service (`OutboxEventHelper`), outbox, aggregate `MerchantMember`, in the transaction of every membership change (registration, admin assign/transfer, republish, invitation accept, member edit and remove) | Outbox → Debezium → Kafka, key `memberId`, compacted topic | order-service (group `order-merchant-member-changed`, built: `store_access`) and inventory-service (group `inventory-merchant-member-changed`, built: `merchant_member_access`): local access projections; both dead-letter to the shared `MerchantMemberChanged.DLT` | membership snapshot: `merchantId, memberId, userId, role, allStores, storeIds, status, version` (`contracts/events/MerchantMemberChanged.schema.json`) | **Built** (ADR 0008) |
-| `PlaceCheckout` *(command)* | cart-service, outbox (connector `cart-outbox-cdc`): in the transaction that sets the cart `CHECKING_OUT` (not built), and again with the same content and `requestedAt`, but a new `eventId` and `occurredAt`, 1, 2 and 4 minutes later while there is no outcome | Outbox → Debezium → Kafka, key `cartId` | order-service (group `order-place-checkout`) | `customerId, cartId, cartVersion, requestedAt, delivery, stores[{merchantId, storeId, quoteId, lines}]`, a line with an optional `note` (BR-CRT-09), no prices (ADR 0007) | **Consumed** by order-service (`PlaceCheckoutConsumer`, listener off by default until the go-live gates, D1); the connector and the re-send are built, the first send is planned |
+| `PlaceCheckout` *(command)* | cart-service, outbox (connector `cart-outbox-cdc`): in the transaction that sets the cart `CHECKING_OUT`, and again with the same content and `requestedAt`, but a new `eventId` and `occurredAt`, 1, 2 and 4 minutes later while there is no outcome | Outbox → Debezium → Kafka, key `cartId` | order-service (group `order-place-checkout`) | `customerId, cartId, cartVersion, requestedAt, delivery, stores[{merchantId, storeId, quoteId, lines}]`, a line with an optional `note` (BR-CRT-09), no prices (ADR 0007) | **Consumed** by order-service (`PlaceCheckoutConsumer`, listener off by default until the go-live gates, D1). **Published** by cart-service only while its checkout is on (`CHECKOUT_ENABLED`, off by default); one that is open when it is switched off is still sent again |
 | `CheckoutPlaced` / `CheckoutRejected` | order-service, outbox (connector `order-outbox-cdc`) | same, key `cartId` | cart-service (groups `cart-checkout-placed`, `cart-checkout-rejected`) | `causationId, cartId, cartVersion, checkoutId, orders[]` / `reasons[{storeId?, sku?, code, deliveryFee?}]` (`deliveryFee` with `DELIVERY_FEE_CHANGED`: the current fee) | **Published**: `CheckoutRejected` for pre-reserve rejections, STALE, CONTENT_MISMATCH, a daily cap and a refused or timed-out reserve (all reasons at once, D3); `CheckoutPlaced` when every order is reserved, `causationId` = the stored command's (a copy of the command gets it again with its own). Stored and re-sent the same to every copy. **Consumed** by cart-service (`CheckoutReplyConsumers`): one final outcome ends the lock, a copy changes nothing |
 | `ReserveStock` *(command)* | order-service, outbox, in the placement transaction | Outbox → Debezium → Kafka, key `orderId` | inventory-service (group `inventory-reserve-stock`) | `merchantId, storeId, orderId, lines[1..100]{orderItemId, productId, sku, quantity}`. Schema: `contracts/events/ReserveStock.schema.json` | **Built** both sides: producer order-service (one per order, new `orderItemId`s), consumer `ReserveStockConsumer` (ADR 0006) |
 | `ConfirmStockReservation` *(command)* | order-service, at `PLACED`; re-sent from 150 s, doubling to 10 min, until a reply | same | inventory-service (group `inventory-confirm-stock-reservation`) | `merchantId, storeId, orderId` | **Built** both sides (`ConfirmStockReservationConsumer`) |
@@ -118,7 +118,7 @@ carries `note`, the shopper's note on the item or null (BR-CRT-09; oms-web does 
 customer or delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API (order-service `CLAUDE.md`). Routed
 by oms-gateway; called by oms-web's Seller Centre; actuator is on the management port only (9068), never routed.
 Its internal endpoint `by-key/expire` and the customer's `POST /v1/order/me/delivery-quotes` (a user token, no membership; off) are described
-under *The checkout (planned)*.
+under *The checkout*.
 
 | Method | Path | Answers |
 |--------|------|---------|
@@ -187,8 +187,8 @@ oms-gateway; used by the storefront of oms-web.
 | order-service | stores-service | `POST /internal/v1/store/merchants/{merchantId}/stores/{storeId}/order-quote` (**built**; called by order-service's checkout intake and delivery quotes) | Store status, merchant status, open now, SKU prices at placement and for a delivery quote; read-only, with `X-Request-Id`. Details below |
 | cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
 | cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, ADR 0011) | Whether the cart's items can be bought now. Details below |
-| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (**built**; called by cart-service's job from 11 minutes after `requestedAt`) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout (planned)* |
-| oms-web | order-service | `POST /v1/order/me/delivery-quotes` (**built** in order-service, off, not called yet; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03). *The checkout (planned)* |
+| cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (**built**; called by cart-service's job from 11 minutes after `requestedAt`) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout* |
+| oms-web | order-service | `POST /v1/order/me/delivery-quotes` (**built** in order-service, off, not called yet; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03). *The checkout* |
 
 **`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
 - **Request** `{ "skus": [...] }`: 0..100 codes (the `PlaceCheckout` line limit); 0 = store data only (delivery quote).
@@ -261,7 +261,7 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
   never repeats a value. A body that cannot be read (not a JSON object, a number where text belongs) gets one general text. `quantity` and
   `version` must be whole JSON numbers: `"2"`, `1.5` and `2.0` are refused.
 - **Every write** carries `X-Expected-User` (missing or not a UUID → 400; another user than the token's → 409, nothing
-  written). A body that is not JSON → 415, above 4 KB → 413; DELETE has no body.
+  written). A body that is not JSON → 415, above 4 KB (the checkout: 16 KB) → 413; DELETE has no body.
 - **Short form:** `{customerId, cartId, version, itemCount, lineCount}`: `itemCount` counts pieces, `lineCount` different
   items; without a cart `cartId` and `version` are null and the counts 0. **`line`:** `{lineId, quantity, atMaximum}`;
   `atMaximum` = the quantity is 99.
@@ -269,7 +269,7 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
   repeated DELETE, the same quantity again) leaves both as they are.
 - **The note** (PUT, BR-CRT-09): absent keeps it, null or blank removes it, whatever its length; more than 100 code points, a NUL, an unpaired
   surrogate or anything but a text → 400. A changed note raises `version`; quantity and note together raise it once. An add of the same item keeps the note.
-- **While an order is being placed** (`status` is `CHECKING_OUT`; nothing sets it yet) every write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written, also one that
+- **While an order is being placed** (`status` is `CHECKING_OUT`) every other write answers 409 `CHECKOUT_IN_PROGRESS`, nothing written, also one that
   would change nothing; for an add see *Order of the answers*. Only the repeat of an add that worked is answered as usual. Such a cart is never past its 7 days.
 - **A cart past its 7 days** (BR-CRT-05) counts as closed for every call, also before the job has closed it: GET answers no
   cart and `closedCart`, `summary` counts 0 (it writes nothing), an add starts a new cart, PUT answers 404
@@ -292,7 +292,7 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 - **The cart** (GET) is the short form plus:
   - `status`: `ACTIVE` or `CHECKING_OUT`, null without a cart;
   - `pricesDigest`: one opaque value for the version and the quantity, current price and currency of each line; null when the cart is empty, or a line has no usable
-    current price or is no longer `ACTIVE`. The checkout will send it back (BR-CRT-08);
+    current price or is no longer `ACTIVE`. The checkout sends it back (BR-CRT-08);
   - `stores[]` {`merchantId`, `storeId`, `storeName`, `flags`, `blocked`, `currency`, `subtotal`, `lines[]`};
   - `lines[]` {`lineId`, `productId`, `sku`, `productName`, `skuName`, `thumbnailUrl`, `quantity`, `note`, `price`, `currency`,
     `lineTotal`, `priceWhenAdded`, `availableQuantity`, `flags`, `blocked`}. `availableQuantity` is sent only from 0 to
@@ -312,25 +312,28 @@ Reached through oms-gateway; the caller is oms-web (*Front-end consumers*).
 | a store | `STORE_INACTIVE`, `STORE_CLOSED`, `MERCHANT_SUSPENDED` | `STORE_UNKNOWN` (stores-service did not answer) |
 | a line | `UNKNOWN_SKU` (removed, now of another product, no stock record, or its store was not found), `PRODUCT_INACTIVE`, `CURRENCY_MISMATCH`, `NOT_ORDERABLE` (the stock record is inactive), `INSUFFICIENT_STOCK` (sold out when `availableQuantity` is 0), `PRICE_INVALID` (stores-service answered with the item, but its price, currency or a text cannot be used, or it has no price: waiting does not help) | `PRICE_CHANGED` (current price ≠ `priceWhenAdded`, or its currency differs: open question 93), `PRICE_UNKNOWN` (stores-service did not answer, or left out the item or a field it always has), `STOCK_UNKNOWN` |
 
-### The checkout (planned)
+### The checkout
 
-Not built (ADR 0011, part B, M1), except what the cart needs for it (the note, `status`, `pricesDigest` and the refused writes: *REST — cart-service*), how a checkout ends there (the replies, the re-send and `by-key/expire`), and order-service's two endpoints: `by-key/expire`, and the delivery quotes, which are off (`DELIVERY_QUOTES_ENABLED`). Both public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`.
+Built in cart- and order-service (ADR 0011, part B, M1) and **switched off** until the go-live gates (D1): new checkouts by `CHECKOUT_ENABLED` of cart-service, the delivery quotes by `DELIVERY_QUOTES_ENABLED` and the
+handling of `PlaceCheckout` by `PLACE_CHECKOUT_ENABLED` of order-service. `by-key/expire` is always on. oms-web calls none of it yet. The public paths are reached through oms-gateway with the user's token; the customer is always the token's `sub`. The general rules above (order of the answers, 400, `X-Expected-User`, `CART_BUSY`) hold for cart-service's two calls too.
 
 | Service | Method | Path | Request | Answers |
 |---|--------|------|---------|---------|
-| cart | POST | `/v1/cart/me/checkout` | `{cartId, version, pricesDigest, delivery, quotes[{storeId, quoteId}]}`, header `X-Expected-User` | 202 the checkout (below); 409 `CHECKOUT_CONTENT_CHANGED`, `CHECKOUT_IN_PROGRESS`, `CART_CHANGED`, `CHECKOUT_BLOCKED` or `PRICES_CHANGED`; 503 `CHECKOUT_NOT_OPEN` or `PRICE_UNKNOWN` |
-| cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout, kept 30 days; `status` null without one |
+| cart | POST | `/v1/cart/me/checkout` | `{cartId, version, pricesDigest, delivery, quotes[{storeId, quoteId}]}`, header `X-Expected-User` | 202 the checkout (below); 409 `CHECKOUT_CONTENT_CHANGED`, `CHECKOUT_IN_PROGRESS`, `CART_CHANGED`, `CHECKOUT_BLOCKED` or `PRICES_CHANGED`; 503 `CHECKOUT_NOT_OPEN` (no `Retry-After`) or `PRICE_UNKNOWN` + `Retry-After: 1` |
+| cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout: an open one whatever its age, a decided one for 720 hours (30 days) after its decision; without one `cartId`, `version` and `status` are null and the lists empty |
 | order | POST | `/v1/order/me/delivery-quotes` | `{address, stores[{merchantId, storeId}]}`, 1–10 stores, each once; `address` as in `PlaceCheckout` (BR-ORD-15); a name or phone is ignored | 200 `{quotes[]}` in the order asked: per store `{storeId, quoteId, fee, currency}`, or `{storeId, code}` with `DELIVERY_UNAVAILABLE` (final: not this merchant's store, no fee in its currency, or no delivery there) or `STORE_UNAVAILABLE` (no usable answer from stores-service within the 5 s for all stores: ask again). Otherwise, in this order: 415 `UNSUPPORTED_MEDIA_TYPE` (without any content type: 415 without a code, after the 403); 413 `PAYLOAD_TOO_LARGE` (a body above 16 KB, on every path of order-service); 401, or 503 `AUTH_UNAVAILABLE` + `Retry-After`; 403 not a customer; 400 `VALIDATION_FAILED`; 503 `CHECKOUT_NOT_OPEN`; 503 `DELIVERY_QUOTES_BUSY`, then `ORDER_BUSY`, both with `Retry-After: 1` |
 | order | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `{cartId, cartVersion}`; only client `cart-service` | 200 `{status, checkoutId, orders[], reasons[]}`; 400 `VALIDATION_FAILED`; 401 / 403 (*Access*, below); 404 the key belongs to another customer; 503 `ORDER_BUSY` + `Retry-After` (nothing written) or `AUTH_UNAVAILABLE` |
 
 - **POST checkout, the shape (400, before anything else):** `delivery` has the shape and limits of `PlaceCheckout` (BR-ORD-15); `quotes` has 1–10 entries,
-  each store once. `pricesDigest` may be null, when the page showed none. This body may have 16 KB.
+  each store once. A blank optional address field counts as absent, whatever its length. `pricesDigest` may be null or absent, when the page showed none
+  (it is then refused in step 8, or in 7 when a price is unknown); anything but a text → 400. This body may have 16 KB.
 - **Then in this order,** the first that applies:
   1. This customer already has a checkout of this cart and version. A decided one (`PLACED`, `REJECTED`): 202 with its state, whatever was sent. While it
      is `PLACING`: 202 with its state when the delivery data are the same, else 409 `CHECKOUT_CONTENT_CHANGED`. Quotes and digest are not compared,
-     because each page load asks for its own; the first request counts. Another customer's cart falls through to 4.
+     because each page load asks for its own; the first request counts. Another customer's cart is never
+     found here: it goes on with 2 like an unknown id, and no answer tells that it exists.
   2. 503 `CHECKOUT_NOT_OPEN`.
-  3. 409 `CHECKOUT_IN_PROGRESS`: the cart is being ordered in another version.
+  3. 409 `CHECKOUT_IN_PROGRESS`: a cart of this customer is being ordered, and it is not the checkout of 1, whatever cart id and version were sent.
   4. 409 `CART_CHANGED`: not the customer's open cart, another version, or past its 7 days (the only refusal that writes: it closes the cart).
   5. 400: `quotes` does not name exactly the stores of the cart.
   6. 409 `CHECKOUT_BLOCKED`: a store or a line is `blocked` now, sold out included. Unknown stock does not block.
@@ -341,8 +344,10 @@ Not built (ADR 0011, part B, M1), except what the cart needs for it (the note, `
 - **What the client does:**
   - `CART_CHANGED`, `CHECKOUT_BLOCKED`, `PRICES_CHANGED`: it reads the cart again and shows it.
   - 202 with `repeated: true` and `PLACING` or `PLACED`, `CHECKOUT_CONTENT_CHANGED` or `CHECKOUT_IN_PROGRESS`: an earlier request already started
-    a checkout of this cart. The client shows that checkout (for a 409 from `GET /v1/cart/me/checkout`) and says that the delivery data **of that request** count, never that
+    a checkout of this customer's cart, after `CHECKOUT_IN_PROGRESS` perhaps of another cart id or version than the one sent. The client shows that checkout (for a 409 from `GET /v1/cart/me/checkout`) and says that the delivery data **of that request** count, never that
     the order goes to what the form shows now.
+  - `PRICE_UNKNOWN`, `CHECKOUT_NOT_OPEN` or a 400: this request ordered nothing. For `PRICE_UNKNOWN` it says "try again in a moment" (BR-CRT-08); `CHECKOUT_NOT_OPEN` is not
+    tried again by itself.
   - `PLACING`: it reads the GET again until the checkout is decided.
   - `REJECTED`, from the POST or the GET: it reads **the cart again** (it has a new version and digest) **and asks for new delivery quotes**, and sends both
     with the next try: the old version only gives the old answer again, and a quote id refused with `DELIVERY_FEE_CHANGED`
@@ -353,7 +358,7 @@ Not built (ADR 0011, part B, M1), except what the cart needs for it (the note, `
 - **A quote** belongs to one customer, merchant and store and counts for 24 hours. Asking again with an unchanged fee gives the same `quoteId` and starts its 24 hours
   again; another fee gives another id. At placement one that does not match, or is gone, counts as
   "the shown fee is not known": `DELIVERY_FEE_CHANGED` with the current fee (ADR 0007).
-- **The checkout:** `{cartId, version, status, orders[{orderId, merchantId, storeId, orderNumber}], reasons[{storeId?, sku?, code, deliveryFee?}]}`. `status`
+- **The checkout:** `{cartId, version, status, orders[{orderId, merchantId, storeId, orderNumber}], reasons[{storeId?, sku?, code, deliveryFee? {amount, currency}}]}`. `status`
   is `PLACING`, `PLACED` or `REJECTED`; the reasons are those of `CheckoutRejected`. The POST's 202 always has `repeated`: true when an
   earlier request had started this checkout, else false; the GET does not have it. It never repeats the delivery data. A
   client that does not know a reason shows a general text.

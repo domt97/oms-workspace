@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) steps 1 to 5 of M1 are built, and of step 6 the replies and the follow-up job, not the checkout endpoint.
+of part B (*Part B*) the steps 1 to 6 of M1 are built, switched off.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -31,7 +31,7 @@ commands sent while order-service's listener is off would wait in the topic and 
 that way; only the jobs work across customers, order-service's replies name customer, cart and version, and no merchant can read a cart.
 
 **One live cart per customer**, by a partial unique index, not by a check in code. A cart is `ACTIVE`,
-`CHECKING_OUT` or `CHECKED_OUT` (part B; nothing sets `CHECKING_OUT` yet, so no cart gets that far), or `ABANDONED`. Its version rises with every change; cart id + version is
+`CHECKING_OUT` or `CHECKED_OUT` (part B; only a checkout sets `CHECKING_OUT`), or `ABANDONED`. Its version rises with every change; cart id + version is
 the checkout key (BR-ORD-05). Reading never creates a cart.
 
 **Facts are read, not copied.** A cart line keeps merchant, store, product, SKU and quantity. The store's name and the item's names, photo and price from
@@ -91,7 +91,7 @@ Each step can be deployed alone. Steps 2 to 5 do not depend on each other.
 
 The product owner confirmed the milestones and the start with M1 (2026-12-25); each later milestone is confirmed before it starts. The mechanics below are the
 technical design. The placement itself is ADR 0007. Contracts:
-`integration.md`, *The checkout (planned)*. The note (BR-CRT-09) comes with part B, not earlier: before that no store would read it.
+`integration.md`, *The checkout*. The note (BR-CRT-09) comes with part B, not earlier: before that no store would read it.
 
 **The cart decides what the shopper agreed to.** The page gets a `pricesDigest`, a hash over the cart's version and each line's quantity, price
 and currency. The checkout sends it back with cart id and version; cart-service reads the current prices, builds the digest again and
@@ -115,7 +115,7 @@ request is compared with it; a decided checkout answers with its state whatever 
 (orders, reasons) stays 30 days, like closed carts.
 
 **Switches.** One flag opens cart-service's checkout, another one order-service's delivery quotes: oms-gateway already routes both paths. The reply
-consumers and the re-send job always run, so closing the checkout never leaves a cart locked. On: connectors, order-service's listener,
+consumers and the re-send job always run, so closing the checkout never leaves a cart locked; cart-service does not start with its checkout on and one of them off. On: connectors, order-service's listener,
 quotes, cart, web. Off: cart first, then the quotes, then the listener once no cart is `CHECKING_OUT`.
 
 | Milestone | Content | It shows |
@@ -128,7 +128,7 @@ quotes, cart, web. Off: cart first, then the quotes, then the listener once no c
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |
 | M7 | The checks of gate D1, then the switches | real orders are open |
 
-Steps of M1; each can be deployed alone (1 to 5 are built, 6 in part):
+Steps of M1; each can be deployed alone (all are built):
 1. oms-core 1.5.0: the client list per internal path (`InternalAccess`), which stores-service and inventory-service still have as copies; order-service is the third that needs it. Also `@CurrentCustomer`.
 2. stores-service, with oms-web's form: the store code (BR-STO-01), an item's currency equal to its store's (BR-STO-09,
    a store's currency fixed after creation), a limit on parallel `order-quote` calls.
@@ -141,7 +141,7 @@ Steps of M1; each can be deployed alone (1 to 5 are built, 6 in part):
 5. development: the connector `cart-outbox-cdc` for cart-service's outbox, and `max_connections` 200 (open question 92). An environment
    registers the connector after step 4 and before anything is written to the outbox: a row written before the connector's
    slot exists never reaches Kafka.
-6. cart-service: the replies, the re-send and expire job (every order-service instance must have `by-key/expire` by then, ADR 0007), built; then the checkout endpoint, off. It is
+6. cart-service: the replies, the re-send and expire job (every order-service instance must have `by-key/expire` by then, ADR 0007), and the checkout endpoint, off. It is
    switched on only when every cart-service instance has the replies and the job, and only where the connector of step 5 is registered and its Verify (`development` `docs/connectors.md`) has passed.
 
 ## Consequences

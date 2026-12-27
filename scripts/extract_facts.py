@@ -47,14 +47,24 @@ def strip_comments(src: str) -> tuple[str, str]:
     return code, "\n".join(removed)
 
 
-def first_path(args: str | None) -> str:
+def first_path(args: str | None, cls: str = "", constants: dict[str, str] | None = None) -> str:
+    """The first path of a mapping annotation: a literal, or a String constant of the same class (`constants`)."""
     if not args:
         return ""
     m = re.search(r'(?:value|path)\s*=\s*\{?\s*"([^"]*)"', args)
     if m:
         return m.group(1)
     m = re.match(r'\s*\{?\s*"([^"]*)"', args)
-    return m.group(1) if m else ""
+    if m:
+        return m.group(1)
+    m = re.match(r"\s*(?:(?:value|path)\s*=\s*)?\{?\s*(?:(\w+)\.)?([A-Z_][A-Z0-9_]*)\b(\s*\+)?", args)
+    if not m:
+        return ""
+    known = constants or {}
+    # A constant of another class, or one with more text added, is not looked up: show its name, never a path that looks right.
+    if m.group(3) or m.group(1) not in (None, cls) or m.group(2) not in known:
+        return "?" + m.group(2)
+    return known[m.group(2)]
 
 
 def join_path(a: str, b: str) -> str:
@@ -73,10 +83,11 @@ def extract_rest(java: Path, root: Path, code: str) -> list[dict]:
     if not cls:
         return []
     header = code[: cls.start()]
+    constants = dict(re.findall(r'\bString\s+(\w+)\s*=\s*"([^"]*)"\s*;', code))
     base = ""
     for m in MAPPING_RE.finditer(header):
         if m.group("ann") == "RequestMapping":
-            base = first_path(m.group("args"))
+            base = first_path(m.group("args"), cls.group(1), constants)
     hidden = "@Hidden" in header
     out = []
     body = code[cls.end():]
@@ -92,7 +103,7 @@ def extract_rest(java: Path, root: Path, code: str) -> list[dict]:
         name = METHOD_NAME_RE.search(no_strings, m.end())
         out.append({
             "method": verb,
-            "path": join_path(base, first_path(m.group("args"))),
+            "path": join_path(base, first_path(m.group("args"), cls.group(1), constants)),
             "handler": f"{cls.group(1)}#{name.group(1) if name else '?'}",
             "visibility": "internal" if base.startswith("/internal") or hidden else "public",
             "hidden": hidden,

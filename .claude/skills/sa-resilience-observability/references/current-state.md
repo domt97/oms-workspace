@@ -40,5 +40,5 @@ open-question number is not yet in `architecture/open-questions.md`.
 - No timeouts configured for AWS SDK clients; no graceful shutdown in stores-service and inventory-service.
 
 ## Outbox kind and heartbeat (moved from rule 10)
-- All outboxes are delete-after-insert (stores-, inventory-, order- and cart-service; cart-service's gets no row until its checkout endpoint exists).
+- All outboxes are delete-after-insert (stores-, inventory-, order- and cart-service; cart-service's gets rows only for checkouts, which are switched off).
 - Slot lag is a health signal only while the heartbeat works (all four connectors: `heartbeat.action.query` into `debezium_heartbeat`; proven locally by Verify f in `development` `docs/connectors.md`, *First application* 2026-11-09 for inventory, 2026-11-11 for stores; for the cart 2026-12-26 in a throwaway stack; for order-service not recorded). Task `RUNNING` does not prove the heartbeat: Debezium 2.2 is expected to only log most heartbeat query failures (not tested yet: First application 2026-11-09; runbook test in `development` `docs/connectors.md`) — also alert on `max(beat_at)` (open question 55).
