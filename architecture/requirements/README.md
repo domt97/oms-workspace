@@ -22,8 +22,8 @@ Texts in quotation marks are the exact words on the page; numbers, names and pri
 | Area | Ids | File |
 |---|---|---|
 | Accounts | ACC | [accounts.md](accounts.md) |
-| Merchants and members | MER | not written yet |
-| Stores | STO | not written yet |
+| Merchants and members | MER | [merchants-and-members.md](merchants-and-members.md) |
+| Stores | STO | [stores.md](stores.md) |
 | Products | PRD | not written yet |
 | Stock | STK | not written yet |
 | Storefront | SHOP | not written yet |
