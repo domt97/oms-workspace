@@ -1,0 +1,35 @@
+# Functional specification
+
+How each function of the marketplace works, for business, design and test. The needs behind it: [business-requirements.md](../business-requirements.md).
+
+**How to read a function**
+
+| Part | Meaning |
+|---|---|
+| User story | Who wants what, and why |
+| Table | Who may use it, where it is, what must be true before, what is true after, and its state |
+| Main flow | The steps when everything goes well |
+| Other flows | Every other case, with the text the user sees |
+| Fields | What is shown or typed, with the limits |
+| Rules | Ids in [business-rules.md](../business-rules.md). That file decides; when a text here disagrees, it is wrong here |
+| Acceptance criteria | What a tester checks |
+
+**States:** *Built*; *Built, off* (works, but closed until the launch conditions are met); *Built, no page* (works, but no page offers it yet); *Demo* (the page exists but
+does nothing real); *Not built*. Of a function that is not built only what is decided is described; what is missing is listed under *Open points*.
+
+Texts in quotation marks are the exact words on the page; numbers, names and prices in them are examples. The pages are in English today.
+
+| Area | Ids | File |
+|---|---|---|
+| Accounts | ACC | not written yet |
+| Merchants and members | MER | not written yet |
+| Stores | STO | not written yet |
+| Products | PRD | not written yet |
+| Stock | STK | not written yet |
+| Storefront | SHOP | not written yet |
+| Customer profile | PROF | not written yet |
+| Cart | CART | [cart.md](cart.md) |
+| Checkout | CHK | not written yet |
+| Store orders | ORD | not written yet |
+| Customer orders | MYO | not written yet |
+| Delivery and cash | DLV | not written yet |
