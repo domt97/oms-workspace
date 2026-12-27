@@ -24,12 +24,12 @@ Texts in quotation marks are the exact words on the page; numbers, names and pri
 | Accounts | ACC | [accounts.md](accounts.md) |
 | Merchants and members | MER | [merchants-and-members.md](merchants-and-members.md) |
 | Stores | STO | [stores.md](stores.md) |
-| Products | PRD | not written yet |
-| Stock | STK | not written yet |
-| Storefront | SHOP | not written yet |
+| Products | PRD | [products.md](products.md) |
+| Stock | STK | [stock.md](stock.md) |
+| Storefront | SHOP | [storefront.md](storefront.md) |
 | Customer profile | PROF | [customer-profile.md](customer-profile.md) |
 | Cart | CART | [cart.md](cart.md) |
 | Checkout | CHK | [checkout.md](checkout.md) |
 | Store orders | ORD | [store-orders.md](store-orders.md) |
-| Customer orders | MYO | not written yet |
-| Delivery and cash | DLV | not written yet |
+| Customer orders | MYO | [customer-orders.md](customer-orders.md) |
+| Delivery and cash | DLV | [delivery-and-cash.md](delivery-and-cash.md) |
