@@ -29,7 +29,7 @@ Texts in quotation marks are the exact words on the page; numbers, names and pri
 | Storefront | SHOP | not written yet |
 | Customer profile | PROF | not written yet |
 | Cart | CART | [cart.md](cart.md) |
-| Checkout | CHK | not written yet |
-| Store orders | ORD | not written yet |
+| Checkout | CHK | [checkout.md](checkout.md) |
+| Store orders | ORD | [store-orders.md](store-orders.md) |
 | Customer orders | MYO | not written yet |
 | Delivery and cash | DLV | not written yet |
