@@ -7,6 +7,8 @@
 | Visibility | Method | Path | Handler |
 |---|---|---|---|
 | public | GET | `/v1/cart/me` | `CartController#get` |
+| public | GET | `/v1/cart/me/checkout` | `CheckoutController#newest` |
+| public | POST | `/v1/cart/me/checkout` | `CheckoutController#start` |
 | public | POST | `/v1/cart/me/clear` | `CartController#clear` |
 | public | POST | `/v1/cart/me/lines` | `CartController#add` |
 | public | DELETE | `/v1/cart/me/lines/{lineId}` | `CartController#remove` |
@@ -43,6 +45,7 @@
 - `CheckoutKey`
 - `CheckoutOutcome`
 - `CurrencyRules`
+- `Delivery`
 - `Item`
 - `ItemSnapshot`
 - `LineFlag`
@@ -66,9 +69,11 @@
 - `FollowUpCheckoutsUseCase`
 - `GetCartSummaryUseCase`
 - `GetCartUseCase`
+- `GetCheckoutUseCase`
 - `HousekeepingUseCase`
 - `RemoveLineUseCase`
 - `SetQuantityUseCase`
+- `StartCheckoutUseCase`
 
 ## Outbound clients (ports to other services)
 

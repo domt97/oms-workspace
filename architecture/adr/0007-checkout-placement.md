@@ -2,7 +2,7 @@
 
 Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), and 2026-12-26 (one quote per fee shown). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement. Built in cart-service: the replies and the job that re-sends and expires. Not built: the endpoint that starts a checkout there (ADR 0011, part B), cancel,
+the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement. Built in cart-service (ADR 0011, part B): the endpoint that starts a checkout (off), the replies and the job that re-sends and expires. Not built: cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -112,16 +112,16 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
 - *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
   `CONFIRM_SENT`. `PlaceCheckout` stays off until
-  cancel, delivery quotes with the check at placement (built), `by-key/expire` (built), cart-service and ADR 0008's rollout up to its step 10 (store staff
+  cancel, delivery quotes with the check at placement (built), `by-key/expire` (built), cart-service (built, its checkout off) and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
   status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). cart-service is built in two
   parts: the cart first, its checkout behind this gate (ADR 0011).
-- *Not yet, decided 2026-12-25:* cart-service refuses a checkout while a price differs from the one shown or cannot be read
+- *Price check (decided 2026-12-25):* cart-service refuses a checkout while a price differs from the one shown or cannot be read
   (BR-CRT-08).
 - *Item note (decided 2026-12-25):* each line of `PlaceCheckout` may carry the shopper's note, kept on the order line (BR-CRT-09).
-  order-service reads and stores it and returns it to the store's staff; cart-service does not send it yet. The note is part of the content hash, only when
+  order-service reads and stores it and returns it to the store's staff; cart-service sends it (its checkout is off). The note is part of the content hash, only when
   there is one, so a command without notes keeps the hash it had before; changing a note must raise the cart version, otherwise
   the same key with another note is answered `CONTENT_MISMATCH` (BR-ORD-05). An order-service instance older than this ignores the note
   without an error and cannot number an order of a store whose code has `_` (BR-STO-01). So `PlaceCheckout` is switched on, and notes are

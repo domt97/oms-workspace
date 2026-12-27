@@ -85,6 +85,7 @@
       "CheckoutKey",
       "CheckoutOutcome",
       "CurrencyRules",
+      "Delivery",
       "Item",
       "ItemSnapshot",
       "LineFlag",
@@ -174,6 +175,22 @@
         "visibility": "public"
       },
       {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CheckoutController.java",
+        "handler": "CheckoutController#newest",
+        "hidden": false,
+        "method": "GET",
+        "path": "/v1/cart/me/checkout",
+        "visibility": "public"
+      },
+      {
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CheckoutController.java",
+        "handler": "CheckoutController#start",
+        "hidden": false,
+        "method": "POST",
+        "path": "/v1/cart/me/checkout",
+        "visibility": "public"
+      },
+      {
         "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/rest/api/CartController.java",
         "handler": "CartController#clear",
         "hidden": false,
@@ -221,9 +238,11 @@
       "FollowUpCheckoutsUseCase",
       "GetCartSummaryUseCase",
       "GetCartUseCase",
+      "GetCheckoutUseCase",
       "HousekeepingUseCase",
       "RemoveLineUseCase",
-      "SetQuantityUseCase"
+      "SetQuantityUseCase",
+      "StartCheckoutUseCase"
     ]
   },
   "customer-service": {

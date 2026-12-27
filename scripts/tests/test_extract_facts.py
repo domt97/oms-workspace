@@ -91,6 +91,33 @@ public class DemoController {
         self.assertEqual(("PUT", "/v1/demo/me", "DemoController#save"),
                          (rest["method"], rest["path"], rest["handler"]))
 
+    def test_a_path_can_be_a_constant_of_the_same_class(self) -> None:
+        code = '''@RestController
+@RequestMapping(DemoController.PATH)
+public class DemoController {
+    public static final String PATH = "/v1/demo/me";
+    static final String LINES = "/lines";
+    @GetMapping
+    public Demo get() {
+    }
+    @GetMapping(value = LINES, produces = "text/plain")
+    public Demo lines() {
+    }
+    @GetMapping(produces = MediaType.TEXT_PLAIN_VALUE)
+    public Demo text() {
+    }
+    @GetMapping(Other.LINES)
+    public Demo other() {
+    }
+    @GetMapping(LINES + "/{lineId}")
+    public Demo line() {
+    }
+}'''
+        root = Path("/repos")
+        rest = extract_facts.extract_rest(root / "demo/DemoController.java", root, code)
+        self.assertEqual(["/v1/demo/me", "/v1/demo/me/lines", "/v1/demo/me", "/v1/demo/me/?LINES", "/v1/demo/me/?LINES"],
+                         [r["path"] for r in rest])
+
 
 class PublishedEventsTest(unittest.TestCase):
     def setUp(self) -> None:

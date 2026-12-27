@@ -33,6 +33,8 @@ flowchart LR
     GW -- /v1/cart --> CART[cart-service<br/>cart] --> KDB[(Postgres: cart)]
     CART -- cart-items --> SAPI
     CART -- availability --> IAPI
+    CART -. PlaceCheckout (off, cart outbox → connector cart-outbox-cdc) .-> K
+    K -. PlaceCheckout (listener off) .-> ORD
     K -. CheckoutPlaced / CheckoutRejected .-> CART
     CART -- by-key/expire --> ORD
 ```
@@ -46,7 +48,7 @@ Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `devel
 
 auth-service is the exception to the data and messaging parts: no database, JPA, Flyway, Kafka, SQS or S3, and no
 `core` profile (its own Redis counter and Keycloak client instead). customer-service and cart-service use Postgres and Flyway with plain
-JDBC, and no JPA, MapStruct, SQS, S3 or `core` profile; customer-service has no Kafka either, cart-service reads order-service's replies with spring-kafka.
+JDBC, and no JPA, MapStruct, SQS, S3 or `core` profile; customer-service has no Kafka either, cart-service reads order-service's replies with spring-kafka and sends `PlaceCheckout` through its outbox (off).
 
 Shared configuration: every service except auth-service, customer-service and cart-service includes the Spring profile `core` (`spring.profiles.include`), which loads oms-core's
 `application-core.yaml` (springdoc, AWS client settings; OpenAPI JSON at `/api-docs`). A profile file wins over the service's
