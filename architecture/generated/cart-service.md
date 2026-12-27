@@ -17,7 +17,8 @@
 
 | Transport | Topic / queue | Group | Class | Active |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| kafka | `CheckoutPlaced` | cart-checkout-placed | `CheckoutReplyConsumers` | yes |
+| kafka | `CheckoutRejected` | cart-checkout-rejected | `CheckoutReplyConsumers` | yes |
 
 ## Published events (outbox `eventType`)
 
@@ -39,14 +40,18 @@
 - `CartLine`
 - `CartPage`
 - `CartStatus`
+- `CheckoutKey`
+- `CheckoutOutcome`
 - `CurrencyRules`
 - `Item`
 - `ItemSnapshot`
 - `LineFlag`
 - `Note`
 - `NoteChange`
+- `PlacedOrder`
 - `PricesDigest`
 - `Quantity`
+- `RejectionReason`
 - `SkuCode`
 - `StockFacts`
 - `StoreFacts`
@@ -56,6 +61,7 @@
 ## Use cases (inbound ports)
 
 - `AddLineUseCase`
+- `ApplyCheckoutOutcomeUseCase`
 - `ClearCartUseCase`
 - `GetCartSummaryUseCase`
 - `GetCartUseCase`
