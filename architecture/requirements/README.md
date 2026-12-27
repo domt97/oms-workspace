@@ -21,13 +21,13 @@ Texts in quotation marks are the exact words on the page; numbers, names and pri
 
 | Area | Ids | File |
 |---|---|---|
-| Accounts | ACC | not written yet |
+| Accounts | ACC | [accounts.md](accounts.md) |
 | Merchants and members | MER | not written yet |
 | Stores | STO | not written yet |
 | Products | PRD | not written yet |
 | Stock | STK | not written yet |
 | Storefront | SHOP | not written yet |
-| Customer profile | PROF | not written yet |
+| Customer profile | PROF | [customer-profile.md](customer-profile.md) |
 | Cart | CART | [cart.md](cart.md) |
 | Checkout | CHK | [checkout.md](checkout.md) |
 | Store orders | ORD | [store-orders.md](store-orders.md) |
