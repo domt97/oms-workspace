@@ -4,6 +4,8 @@
 > (🟢 Decided). Items marked *proposed* (relationships, flows, roadmap phases) are architecture
 > recommendations: agents may use them as the default design, but flag them in plans.
 
+The needs behind it, in plain words: `business-requirements.md`.
+
 ## 1. Domain vision statement *(Q1, Q2, Q3, Q8, Q20b, Q32 decided 2026-10-25)*
 
 A **multi-merchant marketplace** launching in **Vietnam (VND)** and not limited to one market, operated by us.
