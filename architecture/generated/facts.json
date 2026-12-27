@@ -82,14 +82,18 @@
       "CartLine",
       "CartPage",
       "CartStatus",
+      "CheckoutKey",
+      "CheckoutOutcome",
       "CurrencyRules",
       "Item",
       "ItemSnapshot",
       "LineFlag",
       "Note",
       "NoteChange",
+      "PlacedOrder",
       "PricesDigest",
       "Quantity",
+      "RejectionReason",
       "SkuCode",
       "StockFacts",
       "StoreFacts",
@@ -99,7 +103,28 @@
     "branch": "develop",
     "contract_events": [],
     "contract_events_missing": [],
-    "listeners": [],
+    "listeners": [
+      {
+        "active": true,
+        "class": "CheckoutReplyConsumers",
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/message/CheckoutReplyConsumers.java",
+        "group": "cart-checkout-placed",
+        "topics": [
+          "CheckoutPlaced"
+        ],
+        "transport": "kafka"
+      },
+      {
+        "active": true,
+        "class": "CheckoutReplyConsumers",
+        "file": "cart-service/src/main/java/com/dotran/oms/cart/infrastructure/message/CheckoutReplyConsumers.java",
+        "group": "cart-checkout-rejected",
+        "topics": [
+          "CheckoutRejected"
+        ],
+        "transport": "kafka"
+      }
+    ],
     "migrations": {
       "latest": "V2__checkout.sql",
       "tables": [
@@ -127,9 +152,17 @@
     },
     "outbound_clients": [
       "CartFactsClient",
+      "OrderCheckoutsClient",
       "StoreFactsClient"
     ],
-    "published_events": [],
+    "published_events": [
+      {
+        "event": "PlaceCheckout",
+        "files": [
+          "cart-service/src/main/java/com/dotran/oms/cart/application/event/PlaceCheckout.java"
+        ]
+      }
+    ],
     "published_without_contract": [],
     "rest": [
       {
@@ -183,7 +216,9 @@
     ],
     "use_cases": [
       "AddLineUseCase",
+      "ApplyCheckoutOutcomeUseCase",
       "ClearCartUseCase",
+      "FollowUpCheckoutsUseCase",
       "GetCartSummaryUseCase",
       "GetCartUseCase",
       "HousekeepingUseCase",

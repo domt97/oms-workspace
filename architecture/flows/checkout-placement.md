@@ -2,7 +2,7 @@
 
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
-`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` and its delivery quotes (off) are built; nothing calls them yet. A placement checks the shown fee and keeps it on the order. Not built: the checkout in cart-service (ADR 0011, part B; the cart, its lock, its note per item and its `pricesDigest` are built, but nothing starts a checkout),
+`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` is built and called by cart-service's job; its delivery quotes (off) are built, nothing calls them yet. A placement checks the shown fee and keeps it on the order. Not built: the start of a checkout in cart-service (ADR 0011, part B; the cart, its lock, its note per item, its `pricesDigest`, the replies and the job for a missing reply are built),
 cancel, the check for a changed price (BR-CRT-08), the note per
 item in the web (BR-CRT-09; order-service stores it and returns it to the store), and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
@@ -90,7 +90,7 @@ Placement and expiry insert under the same unique key (`INSERT … ON CONFLICT D
 - No reserve reply within 150 s → the checkout is rejected; each store without a reply gets `RESERVE_TIMEOUT`, and its
   order is released too (inventory applies a release that arrives before the reserve). The timeout job waits 150 s
   after order-service starts, so replies queued while it was down are read first.
-- No reply to the cart → re-send `PlaceCheckout` at 1, 2, 4 minutes (same `requestedAt`), then the synchronous, idempotent `by-key/expire` 11 minutes after `requestedAt`.
+- No reply to the cart → re-send `PlaceCheckout` at 1, 2, 4 minutes (same `requestedAt`), then the synchronous, idempotent `by-key/expire` 11 minutes after `requestedAt`, again every minute and from 15 minutes on every 5. Only an outcome opens the cart, never time alone.
 
 ## Order stock state (order-service, `orders.stock_state`)
 

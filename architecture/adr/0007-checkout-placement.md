@@ -2,7 +2,7 @@
 
 Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), and 2026-12-26 (one quote per fee shown). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement. Not built: the checkout in cart-service (ADR 0011, part B), cancel,
+the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement. Built in cart-service: the replies and the job that re-sends and expires. Not built: the endpoint that starts a checkout there (ADR 0011, part B), cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -126,12 +126,12 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   the same key with another note is answered `CONTENT_MISMATCH` (BR-ORD-05). An order-service instance older than this ignores the note
   without an error and cannot number an order of a store whose code has `_` (BR-STO-01). So `PlaceCheckout` is switched on, and notes are
   sent, only when **every** instance is on it (migration `V8`); a rollback below that needs the listener off and no `PENDING` checkout left.
-- *Expired checkouts (decided 2026-12-25, built; nothing calls it yet):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
+- *Expired checkouts (decided 2026-12-25, built; called by cart-service's job):* a `PlaceCheckout` whose key is `EXPIRED` is answered with that outcome **before** the
   content hash is compared. `by-key/expire` knows only the key, so such a row has no content hash and no `causation_id`; compared first,
   every late copy would be answered `CONTENT_MISMATCH` and raise a false alert. All other rows keep both (a CHECK, migration `V9`).
   Expiry does not check how old the checkout is: called too early, it only ends that checkout. It waits at most 2 s for a placement that holds the
   key, then answers 503 and has written nothing. An order-service instance older than this cannot read an `EXPIRED` row: the command for that key ends in
-  `PlaceCheckout.DLT`. So cart-service's expiry job starts only when **every** instance is on it; a rollback below that needs the job off first, and no
+  `PlaceCheckout.DLT`. So cart-service with its job is deployed only when **every** instance is on it; a rollback below that needs the job off first (`CHECKOUT_JOB_ENABLED=false`), and no
   `PlaceCheckout` still to come for an expired key.
 - *Delivery quotes (decided 2026-12-25, refined 2026-12-26; built, off):* a quote belongs to one customer, merchant and store and counts for 24 hours. It is stored without the address it was asked for:
   one row means "this customer was shown this fee". Asking again with an unchanged fee keeps the row and its id and starts the 24 hours again, so a second tab or a reload

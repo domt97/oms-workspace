@@ -17,11 +17,12 @@
 
 | Transport | Topic / queue | Group | Class | Active |
 |---|---|---|---|---|
-| – | – | – | – | – |
+| kafka | `CheckoutPlaced` | cart-checkout-placed | `CheckoutReplyConsumers` | yes |
+| kafka | `CheckoutRejected` | cart-checkout-rejected | `CheckoutReplyConsumers` | yes |
 
 ## Published events (outbox `eventType`)
 
-- none
+- `PlaceCheckout` — cart-service/src/main/java/com/dotran/oms/cart/application/event/PlaceCheckout.java
 
 ## Database tables (latest migration: `V2__checkout.sql`)
 
@@ -39,14 +40,18 @@
 - `CartLine`
 - `CartPage`
 - `CartStatus`
+- `CheckoutKey`
+- `CheckoutOutcome`
 - `CurrencyRules`
 - `Item`
 - `ItemSnapshot`
 - `LineFlag`
 - `Note`
 - `NoteChange`
+- `PlacedOrder`
 - `PricesDigest`
 - `Quantity`
+- `RejectionReason`
 - `SkuCode`
 - `StockFacts`
 - `StoreFacts`
@@ -56,7 +61,9 @@
 ## Use cases (inbound ports)
 
 - `AddLineUseCase`
+- `ApplyCheckoutOutcomeUseCase`
 - `ClearCartUseCase`
+- `FollowUpCheckoutsUseCase`
 - `GetCartSummaryUseCase`
 - `GetCartUseCase`
 - `HousekeepingUseCase`
@@ -66,4 +73,5 @@
 ## Outbound clients (ports to other services)
 
 - `CartFactsClient`
+- `OrderCheckoutsClient`
 - `StoreFactsClient`

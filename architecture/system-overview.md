@@ -33,6 +33,8 @@ flowchart LR
     GW -- /v1/cart --> CART[cart-service<br/>cart] --> KDB[(Postgres: cart)]
     CART -- cart-items --> SAPI
     CART -- availability --> IAPI
+    K -. CheckoutPlaced / CheckoutRejected .-> CART
+    CART -- by-key/expire --> ORD
 ```
 
 ## Tech stack (all services)
@@ -44,7 +46,7 @@ Keycloak 26 as the identity provider (OIDC, ADR 0008): it runs locally in `devel
 
 auth-service is the exception to the data and messaging parts: no database, JPA, Flyway, Kafka, SQS or S3, and no
 `core` profile (its own Redis counter and Keycloak client instead). customer-service and cart-service use Postgres and Flyway with plain
-JDBC, and no JPA, MapStruct, Kafka, SQS, S3 or `core` profile.
+JDBC, and no JPA, MapStruct, SQS, S3 or `core` profile; customer-service has no Kafka either, cart-service reads order-service's replies with spring-kafka.
 
 Shared configuration: every service except auth-service, customer-service and cart-service includes the Spring profile `core` (`spring.profiles.include`), which loads oms-core's
 `application-core.yaml` (springdoc, AWS client settings; OpenAPI JSON at `/api-docs`). A profile file wins over the service's
@@ -63,7 +65,7 @@ Text logs; every line starts with the MDC (`logging.pattern.correlation: "[%X] "
 (the browser's `X-Request-Id` when valid). All records of one Excel import share the import's id; to isolate one record use `eventId` or
 `kafkaOffset`. `eventId` (the payload `eventId`, equal to the Kafka header `id`) still joins stores' DEBUG "Outbox event queued"
 line (`logging.level.com.dotran.oms.store.infrastructure.persistence.OutboxEventPersistenceAdapter: DEBUG`). A Kafka record keeps its
-`requestId` across retries and on the DLT line (the recoverer reopens the scope); the error handler's own retry lines have no MDC.
+`requestId` across retries and on the DLT line (the recoverer reopens the scope); Spring Kafka's own retry lines have no MDC; cart-service replaces them with its own, which has it.
 `show_sql` lines bypass Logback.
 
 `app.logging.mdc.fields` (oms-core `MdcProperties`): one entry per MDC key, merged into oms-core's defaults by each service.
