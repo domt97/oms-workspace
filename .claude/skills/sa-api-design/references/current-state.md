@@ -34,7 +34,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 
 **Documentation and clients**
 - OpenAPI via springdoc 2.3.0 (`/swagger-ui.html`, `@Operation`/`@ApiResponses` on every public endpoint). Internal endpoints are `@Hidden`.
-- Service-to-service: `InventoryServiceClient` and `PromotionServiceClient` of stores-service are ports without adapters. Built: order-service's `StoresOrderQuoteClient` (`RestClient`) and cart-service's `ServicesFacts` on `InternalCalls` (JDK `HttpClient`, one time limit for the token and several calls; see `sa-resilience-observability`).
+- Service-to-service: `InventoryServiceClient` and `PromotionServiceClient` of stores-service are ports without adapters. Built: order-service's `StoresOrderQuoteClient` (`RestClient`) and cart-service's `ServicesFacts` and `OrderCheckouts` on `InternalCalls` (JDK `HttpClient`, one time limit for the token and several calls; see `sa-resilience-observability`).
 
 ## Known gaps
 - inventory's storefront read by product has no merchant in the path (open question 6).

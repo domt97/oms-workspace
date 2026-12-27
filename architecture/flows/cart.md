@@ -1,6 +1,6 @@
 # Flow: Cart (add, view, close)
 
-Status: **built** (ADR 0011, part A). Of part B the locked cart, the note per item and the `pricesDigest` are built, but nothing starts or ends a checkout yet. The checkout page of oms-web is a demo that empties this cart; the real one:
+Status: **built** (ADR 0011, part A). Of part B the locked cart, the note per item and the `pricesDigest` are built, and how a checkout ends (order-service's reply, or the job that asks for it), but nothing starts one yet. The checkout page of oms-web is a demo that empties this cart; the real one:
 `checkout-placement.md`. Rules: BR-CRT-01..09, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart
@@ -57,7 +57,8 @@ together.
 | Setting a quantity or removing a line, against the job | The cart row is locked. Job first: 404 or 200 as above. Job second: the cart was just used, so the job checks the time again under the lock and leaves it open |
 | Opening the cart against the job | The activity is noted only on a cart that is live and not overdue. When no row changes, the cart is read again and shown as closed |
 | Any change against a checkout that starts (nothing starts one yet) | The cart row is locked. Checkout first: 409 `CHECKOUT_IN_PROGRESS`, nothing written, and the key of an add stays free. Change first: the version differs, so the checkout is refused |
-| Any change against a checkout that ends (nothing ends one yet) | The cart row is locked. Ordered: an add starts a new cart, a quantity gets 404, a removal 200. Refused: the cart is open again with a new version, so the change counts, but emptying the old version gets 409 `CART_CHANGED` |
+| Any change against a checkout that ends | The cart row is locked. Ordered: an add starts a new cart, a quantity gets 404, a removal 200. Refused: the cart is open again with a new version, so the change counts, but emptying the old version gets 409 `CART_CHANGED` |
+| Two outcomes for one checkout: a reply and its copy, or a reply and the answer to the job | The cart row is locked and must still be `CHECKING_OUT` with that version: the first one counts, the second changes nothing |
 | Opening the cart against a checkout that starts | When its activity cannot be noted any more, the cart is read again and shown with `status` `CHECKING_OUT` |
 | Opening the cart while another device changes it | The page shows the cart before or after the change, never a mix |
 
