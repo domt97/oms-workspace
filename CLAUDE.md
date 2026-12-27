@@ -26,18 +26,19 @@ Not built: **promotion-service**.
 
 | Need | File |
 |------|------|
-| Product vision, subdomains, bounded contexts (built + planned), context map, roadmap | `architecture/vision.md` |
+| Business needs in plain words | `architecture/business-requirements.md` |
+| Vision, subdomains, contexts (built + planned), context map, roadmap | `architecture/vision.md` |
 | Business rules (✅ in code / 🟢 decided / 🟡 proposed / ❓ open) and open business questions | `architecture/business-rules.md` |
 | Big picture, tech stack, conventions | `architecture/system-overview.md` |
 | Who owns what (entities, tables, APIs, events) | `architecture/domain-map.md` |
 | Every event and REST endpoint between services | `architecture/integration.md` |
 | End-to-end flows | `architecture/flows/*.md` |
-| Why things are the way they are | `architecture/adr/*.md` |
+| Decisions | `architecture/adr/*.md` |
 | Terms | `architecture/glossary.md` |
 | **Extracted facts (generated from code, ground truth)** | `architecture/generated/<repo>.md`, `facts.json` |
 | Known gaps and doc/code drift | `architecture/open-questions.md` |
-| How to work inside one service (layout, checklist, invariants) | `repos/<service>/CLAUDE.md` |
-| Front-end layers, the endpoints the web uses, its stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
+| Inside one service (layout, checklist, invariants) | `repos/<service>/CLAUDE.md` |
+| The web's layers, endpoints, stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
 | Solution-architect rules, and which one to open for a change | `.claude/skills/sa-*/SKILL.md`; routing table in `sa-analysis-checklist` §9 |
 | Branch model, build and run, CI, oms-core releases | `architecture/delivery.md` |
 

@@ -16,6 +16,8 @@ paths:
 - **A new event** gets a schema in `contracts/events/` whose `description` says "Published by <service>" (the contract
   check reads that line) and a row in `integration.md`.
 - **Business rules** are decided by the user only. Do not add a rule or change a status (✅ 🟢 🟡 ❓) on your own.
+- **`business-requirements.md` explains the needs in plain words and decides nothing.** A change that builds a feature or switches it
+  on, or a new decision, updates the states it gives (sections 3 to 9) in the same PR.
 - **`open-questions.md` holds open items only.** When one is resolved, delete it.
 - **A `plans/` folder in `architecture/` holds working plans** (none now) for a decided rollout still in progress. ADRs, business rules and
   contracts win over a plan; update a plan when a step changes it, and delete it when its last step ships.
