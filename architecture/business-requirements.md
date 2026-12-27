@@ -7,6 +7,8 @@ What the marketplace must do, for whom and why, in plain words. Rule ids such as
 This document is for people who decide, plan, test or join the project, and who do not read code. It explains the needs behind
 the system and says what is built and what is missing.
 
+How each function works, step by step, is in the [functional specification](requirements/README.md).
+
 It decides nothing. The rules are decided in [business-rules.md](business-rules.md); when the two disagree, that file is right.
 Decisions with their reasons are in the [ADRs](adr/), and technical gaps in [open-questions.md](open-questions.md).
 

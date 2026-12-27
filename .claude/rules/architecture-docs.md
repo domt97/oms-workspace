@@ -18,6 +18,9 @@ paths:
 - **Business rules** are decided by the user only. Do not add a rule or change a status (✅ 🟢 🟡 ❓) on your own.
 - **`business-requirements.md` explains the needs in plain words and decides nothing.** A change that builds a feature or switches it
   on, or a new decision, updates the states it gives (sections 3 to 9) in the same PR.
+- **`requirements/` describes each function for people** (steps, texts, limits, acceptance criteria). It repeats page texts and limits on purpose;
+  rules are linked by id and decided only in `business-rules.md`. A change of a rule, a page's behaviour or texts, a service's behaviour without
+  a page, or a function's state updates its function there in the same piece of work.
 - **`open-questions.md` holds open items only.** When one is resolved, delete it.
 - **A `plans/` folder in `architecture/` holds working plans** (none now) for a decided rollout still in progress. ADRs, business rules and
   contracts win over a plan; update a plan when a step changes it, and delete it when its last step ships.

@@ -26,8 +26,8 @@ Not built: **promotion-service**.
 
 | Need | File |
 |------|------|
-| Business needs in plain words | `architecture/business-requirements.md` |
-| Vision, subdomains, contexts (built + planned), context map, roadmap | `architecture/vision.md` |
+| Needs, functions | `architecture/business-requirements.md`, `architecture/requirements/` |
+| Vision, contexts (built + planned), context map, roadmap | `architecture/vision.md` |
 | Business rules (✅ in code / 🟢 decided / 🟡 proposed / ❓ open) and open business questions | `architecture/business-rules.md` |
 | Big picture, tech stack, conventions | `architecture/system-overview.md` |
 | Who owns what (entities, tables, APIs, events) | `architecture/domain-map.md` |
@@ -38,7 +38,7 @@ Not built: **promotion-service**.
 | **Extracted facts (generated from code, ground truth)** | `architecture/generated/<repo>.md`, `facts.json` |
 | Known gaps and doc/code drift | `architecture/open-questions.md` |
 | Inside one service (layout, checklist, invariants) | `repos/<service>/CLAUDE.md` |
-| The web's layers, endpoints, stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
+| Web layers, endpoints, stand-ins | `repos/oms-web/docs/architecture.md`, `integration.md` → *Front-end consumers* |
 | Solution-architect rules, and which one to open for a change | `.claude/skills/sa-*/SKILL.md`; routing table in `sa-analysis-checklist` §9 |
 | Branch model, build and run, CI, oms-core releases | `architecture/delivery.md` |
 
