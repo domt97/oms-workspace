@@ -26,8 +26,8 @@ Not built: **promotion-service**.
 
 | Need | File |
 |------|------|
-| Needs, functions | `architecture/business-requirements.md`, `architecture/requirements/` |
-| Vision, contexts (built + planned), context map, roadmap | `architecture/vision.md` |
+| Needs, functions, their design | `architecture/business-requirements.md`, `requirements/`, `design/` |
+| Vision, contexts, context map, roadmap | `architecture/vision.md` |
 | Business rules (✅ in code / 🟢 decided / 🟡 proposed / ❓ open) and open business questions | `architecture/business-rules.md` |
 | Big picture, tech stack, conventions | `architecture/system-overview.md` |
 | Who owns what (entities, tables, APIs, events) | `architecture/domain-map.md` |
