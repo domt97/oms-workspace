@@ -1,6 +1,6 @@
 # Technical design
 
-How each function works inside the services: for developers, testers and architects who know the business function and want to know
+How each function works inside the services and the web: for developers, testers and architects who know the business function and want to know
 what the software does. What a function is for, its page and its acceptance criteria: [functional specification](../requirements/README.md).
 
 It describes what is built today and decides nothing. When it disagrees with the code, the code is right; the rules are decided in
@@ -34,3 +34,4 @@ A part that does not apply is left out; a part that only one function needs expl
 | Cart and checkout: items, notes, the checkout from the cart's side | [cart.md](cart.md) |
 | Orders: delivery fee, placement, the store's decision | [orders.md](orders.md) |
 | Stock: reading, changing, holding, following products and members | [stock.md](stock.md) |
+| The web: which page does which function, and what all pages share | [web.md](web.md) |
