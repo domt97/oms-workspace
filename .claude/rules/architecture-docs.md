@@ -21,6 +21,9 @@ paths:
 - **`requirements/` describes each function for people** (steps, texts, limits, acceptance criteria). It repeats page texts and limits on purpose;
   rules are linked by id and decided only in `business-rules.md`. A change of a rule, a page's behaviour or texts, a service's behaviour without
   a page, or a function's state updates its function there in the same piece of work.
+- **`design/` describes how each built function works inside** (steps, transaction, races, repeats, errors, messages, tests). It explains the code and
+  decides nothing: code wins, and endpoint lists, rules and reasons stay in their documents. A change of a function's behaviour, limits, class names
+  or tests updates its table there in the same piece of work.
 - **`open-questions.md` holds open items only.** When one is resolved, delete it.
 - **A `plans/` folder in `architecture/` holds working plans** (none now) for a decided rollout still in progress. ADRs, business rules and
   contracts win over a plan; update a plan when a step changes it, and delete it when its last step ships.
