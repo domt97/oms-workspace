@@ -86,7 +86,7 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 
 **Open points**
 - Which text the customer reads for each reason of a rejection (out of stock, too busy, closing soon, other, no answer).
-- Whether the customer is also told by email or message at the launch. Messages to customers are planned for a later phase ([vision.md](../vision.md)).
+- Whether the customer is also told by email or message at the launch (Q50). Messages to customers are planned for a later phase ([vision.md](../vision.md)).
 - How a store tells that it is late.
 - Whether the driver's name or phone is shown.
 

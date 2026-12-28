@@ -277,6 +277,8 @@ The steps come from [ADR 0011](adr/0011-cart-service.md), part B; the product ow
 - a decision on checking new sellers (Q37); until then registration stays inside our network (open question 33);
 - a check of the limit on new accounts (30 per hour from one network address) against real numbers (BR-USR-10).
 
+Open, and not yet decided whether they must be settled before the opening: Q47 to Q54 (section 9).
+
 **To decide with the first shared environment:** alarms, how the sign-in keeps running when a machine fails, and where logs are kept (open questions
 70, 75, 78). Backups are not written down anywhere yet; they belong in the same decision.
 
@@ -294,7 +296,14 @@ The product owner decides these. The proposals are not decisions.
 | What may a suspended merchant still do? (Q35) | Sign in, see data, get paid | Look but not change; open orders finish; payouts wait |
 | Do we check new sellers before they sell? (Q37) | Fraud, against an easy start | Not at first; add an approval step if needed |
 | May a collection be filled while its store is closed? (Q41) | Small; today it is possible | Allow it |
-| What is the commission, and is it the same for everyone? (BR-PAY-06) | Income, and the design of payouts | A rate set for each merchant |
+| When does a merchant get its money for cash orders, and with which commission? (Q47, BR-PAY-06) | With a real delivery partner we hold the merchants' money from the first delivery on | Every week, for completed orders, with one rate per merchant |
+| May a customer return goods or complain after the delivery? (Q48) | Nothing exists for a broken or wrong item, and there is no way to give back money paid in cash | Only wrong, broken or missing items, reported within a few days; the store approves, our support settles disputes |
+| Who works for the marketplace, and what may they see? (Q49) | Support, cash and returns need people; today there is only a platform admin without a page | A support role and a finance role; every access is recorded |
+| How does a customer hear about a rejected or failed order? (Q50) | Otherwise they find out only by opening the page | An email at launch for bad news, the page for the rest |
+| Which goods are forbidden, and who takes them down? (Q51) | Nobody but the seller can take a fake product off sale today | A public list, a way to report, and an action for us |
+| Who pays for a failed delivery, and may someone who often refuses still order with cash? (Q52) | A failed delivery can cost money, and refusing is free | We pay at first; no cash orders after 3 failures in 90 days that the customer caused |
+| How far does a store deliver? (Q53) | A customer in Hà Nội can order from a store in Hồ Chí Minh City for the same fee | Inside the store's own province or city |
+| Which other laws apply: registering a marketplace, tax, invoices, consumer rights? (Q54) | It can force data that we do not ask for today | Ask the lawyer, together with personal data |
 
 ## 10. Terms
 

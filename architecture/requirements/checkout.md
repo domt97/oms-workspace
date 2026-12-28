@@ -217,4 +217,5 @@ to two drivers.
 
 **Open points**
 - The texts and the design of the real page.
-- Does the customer get an email or a message when the order is placed? Nothing is decided.
+- Does the customer get an email or a message when the order is placed? Nothing is decided (Q50).
+- How far a store delivers. Today no address is refused because of its distance (Q53).
