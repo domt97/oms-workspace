@@ -36,3 +36,4 @@ A part that does not apply is left out; a part that only one function needs expl
 | Stock: reading, changing, holding, following products and members | [stock.md](stock.md) |
 | The web: which page does which function, and what all pages share | [web.md](web.md) |
 | Messages between the services: the way, errors, who sends what | [messages.md](messages.md) |
+| Running it: ports, start, jobs, connections, what is missing for a real environment | [running-it.md](running-it.md) |
