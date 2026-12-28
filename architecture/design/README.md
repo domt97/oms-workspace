@@ -28,6 +28,7 @@ A part that does not apply is left out; a part that only one function needs expl
 
 | Part of the system | File |
 |---|---|
+| Sign-in and the gateway: a request, the session, sign-up, password | [sign-in-and-gateway.md](sign-in-and-gateway.md) |
 | Cart and checkout: items, notes, the checkout from the cart's side | [cart.md](cart.md) |
 | Orders: delivery fee, placement, the store's decision | [orders.md](orders.md) |
 | Stock: reading, changing, holding, following products and members | [stock.md](stock.md) |
