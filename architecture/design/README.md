@@ -28,4 +28,5 @@ A part that does not apply is left out; a part that only one function needs expl
 
 | Part of the system | File |
 |---|---|
+| Cart and checkout: items, notes, the checkout from the cart's side | [cart.md](cart.md) |
 | Orders: delivery fee, placement, the store's decision | [orders.md](orders.md) |
