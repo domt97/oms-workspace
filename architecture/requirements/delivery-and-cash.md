@@ -104,8 +104,7 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 2. Given a failed delivery, then the order is not expected in the partner's report of collected cash.
 
 **Open points**
-- Who pays the delivery fee and the way back.
-- Whether a customer who often is not there may still order with cash.
+- Who pays the delivery fee and the way back, and whether a customer who often is not there may still order with cash (Q52).
 
 ---
 
@@ -139,6 +138,7 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 
 **Open points**
 - How the report arrives (file, message, page), how often, and after how many days an order without a line counts as missing.
-- Who works on a marked difference, and how it is closed.
-- Paying the merchants their part is a later phase (BR-PAY-06).
+- Who works on a marked difference (Q49), and how it is closed.
+- When the merchants get their part of the collected cash: payouts are a later phase (BR-PAY-06), but with a real partner we would hold the money from the first delivery on (Q47).
+- Returns and complaints after the delivery (Q48).
 - Online payment is a later phase, too (BR-PAY-01).

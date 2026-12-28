@@ -124,6 +124,7 @@ A product can change between "On sale" and "Not on sale" as often as wanted, but
 - Images can only be given as links; uploading a picture is not built.
 - A product cannot be prepared as a draft: it is on sale at once.
 - A price of 0 is accepted. Whether a free product makes sense is not decided.
+- Which goods are forbidden, and who takes such a product off sale (Q51).
 - A category cannot be chosen (see [SHOP-03](storefront.md)).
 
 ---
