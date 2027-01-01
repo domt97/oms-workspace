@@ -38,7 +38,7 @@ The descriptions below say how the real checkout works. The texts of its page ar
 
 **Main flow**
 1. The page fills in the name and phone number from the customer's profile, if there is one.
-2. The customer changes them if somebody else receives the goods, and types the address.
+2. The customer changes them if somebody else receives the goods, types the address and picks the province or city from a list.
 3. The same data are used for the orders of all stores.
 
 **Other flows**
@@ -62,7 +62,7 @@ The descriptions below say how the real checkout works. The texts of its page ar
 | More about the address, for example floor or building | No | 255 |
 | Ward | No | 100 |
 | District | No | 100 |
-| City or province | Yes | 100 |
+| City or province, picked from a list (BR-ORD-15) | Yes | 100 |
 | Postal code | No | 20 |
 
 The demo page has one address field, one note for all stores, and the choice "Cash on delivery" or "Pay online (demo)". The real page has the fields above, and the note
@@ -74,12 +74,13 @@ moves to each item (CART-04).
 
 **Acceptance criteria**
 1. Given a customer with a profile, when the checkout opens, then name and phone are filled in and can be changed.
-2. Given an empty name, phone, street or city, then the order cannot be placed.
+2. Given an empty name, phone or street, or no chosen province or city, then the order cannot be placed.
 3. Given a changed phone number, when the order is placed, then the order has the new number and the profile the old one.
 4. Given an order for two stores, then both orders have the same recipient and address.
 
 **Open points**
 - The page does not check the longest lengths yet (open question 68).
+- Which official list of provinces is used, and whether the field "District" stays.
 
 ---
 
@@ -218,4 +219,4 @@ to two drivers.
 **Open points**
 - The texts and the design of the real page.
 - Does the customer get an email or a message when the order is placed? Nothing is decided (Q50).
-- How far a store delivers. Today no address is refused because of its distance (Q53).
+- Whether the delivery area of each store ([STO-07](stores.md)) must be ready before real orders (Q56). Until it is built, no address is refused because of its distance.

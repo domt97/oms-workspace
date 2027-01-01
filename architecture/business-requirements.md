@@ -68,7 +68,7 @@ account alone gives no access to a merchant: that comes from registering one or 
 | Stores accept, prepare and hand over orders | Vouchers of the platform and of shops | Orders without an account |
 | Delivery with a fee, paid in cash | Commission and payouts to merchants | One order sent in several parcels |
 | Customers see and cancel their orders | Search across all stores | Company invoices, loyalty points |
-| Confirmed email, forgotten password | Messages to customers, returns, reports, a second country | Ordering across borders |
+| Confirmed email, forgotten password | Messages to customers, returns, a delivery area per store, reports, a second country | Ordering across borders |
 
 "Not planned" means until we decide otherwise. The phases are a proposal in [vision.md](vision.md), section 7.
 
@@ -229,11 +229,13 @@ A store may also cancel after accepting. The exact statuses are in BR-ORD-06. Bu
 | Stores answer quickly: 5 minutes, or the order is rejected | BR-ORD-08, BR-ORD-17 | Built; no order arrives while placing orders is off |
 | Customers follow their orders, with the store's decision and the promised time | BR-FUL-02 | Not built |
 | Customers cancel before acceptance, stores after it | BR-ORD-09 | Not built |
+| A customer reports an item that is wrong, broken, missing or not as described within 3 days and gets the money back or the item again | BR-ORD-18 | Later |
 
 ### Payment and delivery
 
 | Need | Rules | State |
 |---|---|---|
+| Each store chooses where it delivers | BR-STO-10 | Later; until then every store delivers everywhere |
 | The delivery fee is known before ordering | BR-PRC-03 | Built, off; a flat 25,000 đồng per order from the simulated partner. The web page is missing |
 | Prices include tax; there is no service fee and no tip | BR-PRC-01 | Built |
 | The store prepares and hands over, and the delivery is followed to the door | BR-FUL-03 | Not built |
@@ -277,7 +279,7 @@ The steps come from [ADR 0011](adr/0011-cart-service.md), part B; the product ow
 - a decision on checking new sellers (Q37); until then registration stays inside our network (open question 33);
 - a check of the limit on new accounts (30 per hour from one network address) against real numbers (BR-USR-10).
 
-Open, and not yet decided whether they must be settled before the opening: Q47 to Q54 (section 9).
+Open, and not yet decided whether they must be settled before the opening: Q47, Q49 to Q52 and Q54 to Q56 (section 9).
 
 **To decide with the first shared environment:** alarms, how the sign-in keeps running when a machine fails, and where logs are kept (open questions
 70, 75, 78). Backups are not written down anywhere yet; they belong in the same decision.
@@ -297,12 +299,12 @@ The product owner decides these. The proposals are not decisions.
 | Do we check new sellers before they sell? (Q37) | Fraud, against an easy start | Not at first; add an approval step if needed |
 | May a collection be filled while its store is closed? (Q41) | Small; today it is possible | Allow it |
 | When does a merchant get its money for cash orders, and with which commission? (Q47, BR-PAY-06) | With a real delivery partner we hold the merchants' money from the first delivery on | Every week, for completed orders, with one rate per merchant |
-| May a customer return goods or complain after the delivery? (Q48) | Nothing exists for a broken or wrong item, and there is no way to give back money paid in cash | Only wrong, broken or missing items, reported within a few days; the store approves, our support settles disputes |
+| How exactly is a reported problem settled? (Q55, BR-ORD-18) | Nothing says how money paid in cash is given back, or how long the store may take to answer | The store has 2 days, then our support decides; the money goes back by bank transfer and is taken from the merchant's next payout, the delivery fee only when the whole order was wrong; the customer keeps the goods unless the store pays to get them back; the store pays for sending an item again, as a new order without payment |
 | Who works for the marketplace, and what may they see? (Q49) | Support, cash and returns need people; today there is only a platform admin without a page | A support role and a finance role; every access is recorded |
 | How does a customer hear about a rejected or failed order? (Q50) | Otherwise they find out only by opening the page | An email at launch for bad news, the page for the rest |
 | Which goods are forbidden, and who takes them down? (Q51) | Nobody but the seller can take a fake product off sale today | A public list, a way to report, and an action for us |
 | Who pays for a failed delivery, and may someone who often refuses still order with cash? (Q52) | A failed delivery can cost money, and refusing is free | We pay at first; no cash orders after 3 failures in 90 days that the customer caused |
-| How far does a store deliver? (Q53) | A customer in Hà Nội can order from a store in Hồ Chí Minh City for the same fee | Inside the store's own province or city |
+| Must each store's delivery area be ready before real customers order? (Q56, BR-STO-10) | Without it a customer in Hà Nội can order from a store in Hồ Chí Minh City for the same fee | Yes, or at first limit both the stores and the delivery addresses to one province |
 | Which other laws apply: registering a marketplace, tax, invoices, consumer rights? (Q54) | It can force data that we do not ask for today | Ask the lawyer, together with personal data |
 
 ## 10. Terms

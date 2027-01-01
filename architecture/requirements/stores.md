@@ -10,6 +10,7 @@ A store is one place that sells: it has its own code, address, opening hours, pr
 | STO-04 | Set the opening hours | Built |
 | STO-05 | Add a closure | Built |
 | STO-06 | Close and reopen a store | Built |
+| STO-07 | Choose where the store delivers | Not built |
 
 ---
 
@@ -246,3 +247,31 @@ time, orders per day, time zone; opening hours of the 7 days. "View as shopper" 
 2. Given a featured shop that was closed more than a minute ago, then its products are not in the storefront's lists and search.
 3. *Once placing orders is on:* given orders placed before, when the store is closed, then the staff can still accept them.
 4. Given a reopened store, then its products and stock are as before.
+
+---
+
+## STO-07 Choose where the store delivers
+
+**User story:** As an owner or manager, I want to choose where my store delivers, so that I do not get orders from places I cannot serve.
+
+| | |
+|---|---|
+| **Who** | Owner, manager of the store |
+| **Where** | Not designed |
+| **After** | The store takes only orders for addresses in its area |
+| **State** | Not built, planned for later |
+
+**Decided so far** (BR-STO-10)
+
+| Case | What happens |
+|---|---|
+| The setting exists | Each store chooses its own area, for example only its own province or city, or everywhere |
+| Until the setting is built | Every store delivers everywhere |
+
+**Rules:** BR-ORD-15, BR-STO-10, BR-USR-06
+
+**Open points**
+- Whether it must be ready before real customers order (Q56).
+- Which choices there are besides "own province" and "everywhere", and what a store has before it chooses.
+- Whether the customer learns already in the cart or on the store's page that an address is outside the area. At the checkout the store is named ([CHK-02](checkout.md)).
+- The province of the stores that exist already: their city is free text and optional, and the address of a store cannot be changed.

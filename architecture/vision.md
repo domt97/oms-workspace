@@ -177,7 +177,7 @@ sequenceDiagram
 | 2. Payment | Online payment | `payment-service` with a **mock** payment provider (one payment per checkout), reservation TTL aligned with the payment window, refunds on cancel |
 | 3. Promotion & settlement | Discounts, merchant payouts | Platform and shop vouchers (Q31), snapshot on the order; settlement: commission, merchant balances, mocked payouts (Q29) |
 | 4. Delivery & notifications | More partners, customer updates | Second delivery partner (delivery-service split out), notification service |
-| Later | Returns, reporting, pickup, search | Return/refund flow, analytics read models, pickup (Q25), search across stores (Q30). Pre-order (Q7, up to the next day) comes in phase 2 or later; the Cart + Order MVP has none (BR-ORD-02) |
+| Later | Returns, reporting, pickup, search | Problems reported after the delivery, with the money back or the item again (BR-ORD-18), the delivery area per store (BR-STO-10), analytics read models, pickup (Q25), search across stores (Q30). Pre-order (Q7, up to the next day) comes in phase 2 or later; the Cart + Order MVP has none (BR-ORD-02) |
 
 ## 8. Out of scope (until decided otherwise)
 Building a second market or multi-currency checkout (not built now; the design must not prevent them, BR-MER-01), cross-border checkout, real payment gateways, real delivery partners, POS orders, guest orders, split shipments, B2B invoicing, loyalty points.

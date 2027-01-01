@@ -140,5 +140,5 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 - How the report arrives (file, message, page), how often, and after how many days an order without a line counts as missing.
 - Who works on a marked difference (Q49), and how it is closed.
 - When the merchants get their part of the collected cash: payouts are a later phase (BR-PAY-06), but with a real partner we would hold the money from the first delivery on (Q47).
-- Returns and complaints after the delivery (Q48).
+- What a problem reported after the delivery ([MYO-04](customer-orders.md)) changes in the money of an order (Q55).
 - Online payment is a later phase, too (BR-PAY-01).
