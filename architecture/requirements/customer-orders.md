@@ -4,19 +4,19 @@ After ordering, the customer follows each order until it arrives. An order belon
 
 | Id | Function | State |
 |---|---|---|
-| MYO-01 | See my orders | Demo |
-| MYO-02 | See one order | Not built |
-| MYO-03 | Cancel an order | Not built |
+| MYO-01 | See my orders | Built, no page; the page is a demo |
+| MYO-02 | See one order | Built, no page |
+| MYO-03 | Cancel an order | Built, no page |
 | MYO-04 | Report a problem after the delivery | Not built |
 
 **What the page does today:** "Orders" in the storefront shows only demonstration orders kept in this browser, with the text "Demo orders, stored in this
-browser. No shop has received them." Real orders are stored by the marketplace, but no customer can see them yet. MYO-01 to MYO-03 must exist before real customers may order (open question 74); MYO-04 is planned for later.
+browser. No shop has received them." The service for MYO-01 to MYO-03 is built, but no page uses it yet. These pages must exist before real customers may order (open question 74); MYO-04 is planned for later.
 
 **The steps of an order** (BR-ORD-06). The words that customers will read are not decided; these are ours.
 
 | Step | Meaning for the customer | Can the customer cancel? |
 |---|---|---|
-| Being checked | The marketplace checks price, stock and store. Takes seconds | Not decided |
+| Being checked | The marketplace checks price, stock and store. Takes seconds; the order is not in the customer's list yet | No |
 | Placed | The store has 5 minutes to answer | Yes |
 | Accepted | The store prepares the order; the time when it is ready is known | No, only the store |
 | Being prepared | | No, only the store |
@@ -39,9 +39,11 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 | **Who** | The signed-in customer; only their own orders |
 | **Where** | Storefront → "Orders" |
 | **After** | Nothing changes |
-| **State** | Demo |
+| **State** | Built, no page; the page is a demo |
 
 **Decided so far**
+- The list shows one entry for each store's order, the newest first, a few at a time with "Show more". There is no search and no filter.
+- An order is in the list from the moment it is placed, also when it was rejected or cancelled later.
 - A checkout with items from several stores becomes one order per store (BR-ORD-01), and each lives on its own (BR-ORD-13).
 - An order has a number people can read, for example `SAIGONBREW_NH_Q1-261227-001` (BR-ORD-10).
 - A customer sees only their own orders. For an order of somebody else the answer is the same as for one that does not exist; this holds for all customer data.
@@ -55,8 +57,6 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 
 **Open points**
 - How far back the list goes depends on how long orders are kept (open question 59).
-- Whether orders of one checkout are shown together.
-- Whether the list can be filtered or searched.
 
 ---
 
@@ -67,15 +67,17 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 | | |
 |---|---|
 | **Who** | The customer who placed it |
-| **Where** | Not designed; from the list of MYO-01 |
+| **Where** | No page yet; from the list of MYO-01 |
 | **After** | Nothing changes |
-| **State** | Not built |
+| **State** | Built, no page |
 
 **Decided so far**
 - When the store has accepted, the customer sees when the order will be ready: time of acceptance plus the preparation time of the store. When the store is late, this time is
-  updated (BR-FUL-02, BR-STO-08).
+  to be updated; no store can tell that yet (BR-FUL-02, BR-STO-08).
 - When the stock could not be confirmed, the order is cancelled and the customer is told that the items are no longer reserved (BR-ORD-16).
 - Items, prices, delivery fee and total are those of the moment of ordering, whatever the seller changes later (BR-ORD-03, BR-CAT-07).
+- The customer sees the address and the phone number they gave, and their note on each item.
+- A rejected or cancelled order tells why: out of stock, too busy, closing soon, another reason, no answer in time, stock no longer reserved, or cancelled by the customer.
 - A placed order is never changed. To change it, the customer cancels and orders again (BR-ORD-11).
 
 **Rules:** BR-CAT-07, BR-FUL-02, BR-ORD-03, BR-ORD-06, BR-ORD-11, BR-ORD-16, BR-STO-08
@@ -100,16 +102,19 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 | | |
 |---|---|
 | **Who** | The customer who placed it |
-| **Where** | Not designed; on the order of MYO-02 |
+| **Where** | No page yet; on the order of MYO-02 |
 | **Before** | The store has not accepted yet |
 | **After** | The order is cancelled and its pieces are back in the store's stock. The other orders of the same checkout stay |
-| **State** | Not built |
+| **State** | Built, no page |
 
-**Decided so far**
+**Decided so far:** the customer gives no reason; the page only asks "Are you sure?".
 
 | Case | What happens |
 |---|---|
-| The store has not answered yet | The customer can cancel. The pieces go back into the stock by themselves (BR-ORD-09) |
+| The store has not answered yet | The customer can cancel. The pieces go back into the stock by themselves, and the order no longer counts for the store's orders of the day (BR-ORD-09) |
+| The 5 minutes of the store are over, but the order is not rejected yet | The customer can still cancel |
+| The order is still being checked | It cannot be cancelled, and the customer does not see it yet |
+| The order is cancelled already | Nothing changes; the customer sees it as cancelled |
 | The store accepted a moment before | Too late: only the store can cancel now, with a reason ([ORD-05](store-orders.md)) |
 | The store accepts automatically | There is no time to cancel, because the order is accepted at once (BR-ORD-08) |
 | Money | Nothing to give back, because the customer pays on delivery |
@@ -123,8 +128,6 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 4. Given an order of somebody else, then it cannot be cancelled, and the answer does not tell that it exists.
 
 **Open points**
-- Whether an order that is still being checked can be cancelled.
-- Whether the customer must give a reason.
 - What a customer can do when the store accepted, but they no longer want the order: there is no way to ask the store.
 
 ---

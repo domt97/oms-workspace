@@ -1,8 +1,8 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
-Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), and 2026-12-26 (one quote per fee shown). Built in order-service: intake (pre-reserve
+Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), 2026-12-26 (one quote per fee shown), and 2027-01-01 (the customer's cancel). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement. Built in cart-service (ADR 0011, part B): the endpoint that starts a checkout (off), the replies and the job that re-sends and expires. Not built: cancel,
+the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement, the customer's orders and their cancel. Built in cart-service (ADR 0011, part B): the endpoint that starts a checkout (off), the replies and the job that re-sends and expires. Not built: the store's cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -91,13 +91,10 @@ decides from its order header, ADR 0006), doubling the interval up to 10 minutes
 third re-send (see *Amendments*). It never cancels because a reply is missing. Obligation 3 of ADR 0006 is met by the **first** reply to
 any copy: inventory's header makes later copies change no stock. A `StockReservationConfirmationFailed` cancels and
 releases the order **only while its saga state is `CONFIRM_SENT`**; a failure for a copy of a saga already confirmed or
-released changes nothing. A cancel that arrives while a confirm is in flight sets `release_pending` with a guarded
-`UPDATE … SET release_pending = true WHERE stock_state = 'CONFIRM_SENT'`. The confirm's reply handler runs
-`UPDATE … SET stock_state = :next, release_pending = false WHERE stock_state = 'CONFIRM_SENT' RETURNING release_pending`
-and sends the release only when that returns `true`. When the cancel's UPDATE hits 0 rows, the reply was already handled,
-and the cancel sends the release itself. The cancel itself is a guarded status change (`UPDATE … SET status =
-'CANCELLED' WHERE status = :from`), in the same transaction as its `release_pending` update, and a confirmation failure releases only while `CONFIRM_SENT`, so a repeated cancel
-or a cancel after a failure sends nothing more. A duplicate release would still be harmless: inventory answers it from
+released changes nothing. A customer's cancel that arrives while a confirm is in flight sends nothing: the order becomes
+`CANCELLED` and stays `CONFIRM_SENT`. The first reply to the confirm, whichever it is, then moves it to `RELEASE_SENT` and
+sends the release. A cancel after the reply sends the release itself. Both lock the order row, so exactly one of
+them sends it, and a repeated cancel or reply sends nothing more. A duplicate release would still be harmless: inventory answers it from
 its order header (ADR 0006). The store sees the order only after `StockReservationConfirmed`.
 
 **Amendments (2026-11-22, placement built; decisions D1–D8 confirmed by the product owner 2026-11-21).**
@@ -110,14 +107,16 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   (D5); the checkout stays `PLACED`.
 - *Counters:* "`store_id` order" is Postgres's uuid order, which is the order of the uuid's text form (not Java's
   `UUID.compareTo`). A cap ≤ 0 means no slot (D6); the day is the order quote's `localDate` (D8).
-- *Not yet:* `release_pending` comes with the customer cancel; until then no Release is sent while an order is
-  `CONFIRM_SENT`. `PlaceCheckout` stays off until
-  cancel, delivery quotes with the check at placement (built), `by-key/expire` (built), cart-service (built, its checkout off) and ADR 0008's rollout up to its step 10 (store staff
+- *Customer cancel (2027-01-01):* the pair `CANCELLED` + `CONFIRM_SENT` says that a release is owed, so no extra column is
+  needed. `decided_at` stays null: it is the store's decision; `cancelled_at` and `cancel_reason` are the order's own. The
+  daily slot goes back with the cancel, not with the later reply. No Release is ever sent while an order is `CONFIRM_SENT`.
+- *Not yet:* `PlaceCheckout` stays off until
+  the customer's cancel (built), delivery quotes with the check at placement (built), `by-key/expire` (built), cart-service (built, its checkout off) and ADR 0008's rollout up to its step 10 (store staff
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
   status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). The customer's view of their
-  orders, with the store's decision, is part of the gate too (ADR 0011, open question 74). cart-service is built in two
+  orders, with the store's decision, is part of the gate too (built in order-service; its pages are not: ADR 0011, open question 74). cart-service is built in two
   parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Price check (decided 2026-12-25):* cart-service refuses a checkout while a price differs from the one shown or cannot be read
   (BR-CRT-08).
@@ -162,8 +161,8 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
 - *Deadline job:* one order per transaction, SKIP LOCKED, **no startup grace** (Q-G): an order whose confirm reply is
   still queued is `CONFIRM_SENT`, which the job does not read. A failing order is retried on the next run and not
   deferred, since moving its deadline would reopen the window.
-- *Not yet:* no `OrderAccepted` / `OrderRejected` event until a consumer needs one (Q-C); cancel (Q-A) must set
-  `decided_at` itself, because the order update keeps a stored value when none is passed.
+- *Not yet:* no `OrderAccepted` / `OrderRejected` event until a consumer needs one (Q-C). The store's cancel of an accepted
+  order (not built) must decide what happens to `decided_at`, because the order update keeps a stored value when none is passed.
 
 **Timeouts are database rows.** Reserve, confirm, accept (5 minutes, BR-ORD-08), booking retries and checkout expiry
 are due-time columns read by `@Scheduled` jobs with `SELECT … FOR UPDATE SKIP LOCKED LIMIT n` and a guarded `UPDATE …

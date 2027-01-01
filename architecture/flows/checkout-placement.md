@@ -3,7 +3,7 @@
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
 `CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` is built and called by cart-service's job; its delivery quotes (off) are built. cart-service's side is built too, its checkout off (ADR 0011, part B). oms-web calls neither yet. A placement checks the shown fee and keeps it on the order. Not built: the real checkout
-in the web, with the note per item (BR-CRT-09; order-service stores it and returns it to the store), cancel, and everything after `ACCEPTED`: the store's "Preparing" and "Ready", the delivery and its cash
+in the web, with the note per item (BR-CRT-09; order-service stores it and returns it to the store), the pages for the customer's own orders and their cancel (both built in order-service), and everything after `ACCEPTED`: the store's cancel, "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
 Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04/08/09, BR-ORD-01..05, 08, 09, 10,
 14..17, BR-MER-05, BR-STO-04/05/07/08, BR-PRC-01/03, BR-FUL-03.
@@ -57,6 +57,21 @@ The store sees an order only after its stock was confirmed: an order still `CONF
 `STOCK_NOT_CONFIRMED` or rejected with its checkout is in no list and answers 404. Accept and the job never both apply
 (opposite deadline conditions, the same row lock). No event tells the customer yet (Q-C).
 
+## The customer's cancel
+
+Until the store accepts, the customer may cancel (BR-ORD-09). Contract: `integration.md` → *REST — order-service, the customer's orders*.
+
+| The order is | order-service | To inventory |
+|---|---|---|
+| `PLACED`, stock confirmed (also after the deadline, until the job ran) | `CANCELLED`, slot back | `ReleaseStockReservation{restock: true, reason: CUSTOMER_CANCELLED}` |
+| `PLACED`, confirm not answered yet | `CANCELLED`, slot back; the stock state stays `CONFIRM_SENT` | nothing now: a release could overtake the confirm. The same release follows when inventory answers, confirmed or failed |
+| `CANCELLED` already | nothing (answered as done) | nothing |
+| `ACCEPTED` or further, or `REJECTED` | nothing (409) | nothing |
+| not placed yet, or another customer's | nothing (404) | nothing |
+
+Cancel, accept, reject, the deadline job and inventory's reply all lock the order row, so the first one wins and the others see its result. The store never sees an
+order that was cancelled before its stock was confirmed; one it had in its list leaves the list. The store is not told otherwise (Q-C).
+
 ## One outcome per checkout key
 
 The `checkouts` row is unique on `(cart_id, cart_version)`. Whoever inserts it first decides the outcome.
@@ -102,8 +117,8 @@ stateDiagram-v2
     RESERVED --> CONFIRM_SENT: every order reserved (PLACED, ConfirmStockReservation)
     RESERVED --> RELEASE_SENT: another store refused, or the reserve deadline (checkout rejected)
     CONFIRM_SENT --> CONFIRMED: StockReservationConfirmed
-    CONFIRM_SENT --> RELEASE_SENT: StockReservationConfirmationFailed (order CANCELLED)
-    CONFIRMED --> RELEASE_SENT: store reject or accept deadline (order REJECTED)
+    CONFIRM_SENT --> RELEASE_SENT: StockReservationConfirmationFailed (order CANCELLED), or any answer for an order the customer had cancelled
+    CONFIRMED --> RELEASE_SENT: store reject or accept deadline (order REJECTED), customer cancel (order CANCELLED)
     RELEASE_SENT --> RELEASED: StockReservationReleased
 ```
 
@@ -119,4 +134,4 @@ stateDiagram-v2
   row that fails is skipped for the run and tried again later; such a checkout stays `PENDING` until fixed and shows on
   the oldest-PENDING metric, such an order stays waiting and shows on the oldest-overdue metric.
 - Locks, in every transaction: `checkouts` → `orders` (id order) → `store_day_counters` (store id order). A store
-  decision takes one order row and at most one counter, never the checkout.
+  decision and a customer's cancel take one order row and at most one counter, never the checkout.

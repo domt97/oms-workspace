@@ -6,7 +6,7 @@ read a function: [README.md](README.md). Decisions: [ADR 0006](../adr/0006-stock
 [checkout-placement.md](../flows/checkout-placement.md).
 
 **State:** built up to "accepted" or "rejected". No order arrives today, because the listener for new checkouts and the delivery fee are switched
-off until the launch conditions are met (ADR 0007, gate D1). Cancelling, preparing, delivery and cash are not built.
+off until the launch conditions are met (ADR 0007, gate D1). Cancelling by the store, preparing, delivery and cash are not built.
 
 | Function | Started by | State |
 |---|---|---|
@@ -19,6 +19,8 @@ off until the launch conditions are met (ADR 0007, gate D1). Cancelling, prepari
 | [Accept an order](#accept-an-order) | The Seller Centre | Built |
 | [Reject an order](#reject-an-order) | The Seller Centre | Built |
 | [Reject an order nobody answered](#reject-an-order-nobody-answered) | Job, every 10 s | Built |
+| [Show the customer's orders](#show-the-customers-orders) | A call of a signed-in customer; no page makes it yet | Built, no page |
+| [Cancel an order](#cancel-an-order) | A call of a signed-in customer; no page makes it yet | Built, no page |
 | [Repeat a stock command](#repeat-a-stock-command) | Job, every 10 s | Built |
 | [Answer or end a checkout for the cart](#answer-or-end-a-checkout-for-the-cart) | cart-service | Built |
 | [Know who may act for a store](#know-who-may-act-for-a-store) | Message `MerchantMemberChanged` from stores-service | Built |
@@ -29,7 +31,7 @@ off until the launch conditions are met (ADR 0007, gate D1). Cancelling, prepari
 ```mermaid
 flowchart LR
     web[oms-web] --> gw[oms-gateway]
-    gw -->|store orders, delivery fee| order[order-service]
+    gw -->|store orders, customer's orders, delivery fee| order[order-service]
     cart[cart-service] -->|PlaceCheckout| order
     order -->|CheckoutPlaced, CheckoutRejected| cart
     cart -->|by-key/expire| order
@@ -151,14 +153,14 @@ For 150 s after a start the job does nothing: replies that arrived while the ser
 | **Business function** | [ORD-03](../requirements/store-orders.md); BR-ORD-08, BR-ORD-16, BR-STO-05 |
 | **Started by** | Kafka messages `StockReservationConfirmed` and `StockReservationConfirmationFailed` |
 | **Code** | `StockReplyConsumers` → `StockSagaTransactions` (`confirmed`, `confirmationFailed`) |
-| **Steps** | Confirmed, the store accepts by hand: the order becomes visible, and the deadline is now + 5 minutes.<br>Confirmed, the store accepts automatically: `ACCEPTED` at once, with the promised time.<br>Not confirmed: `CANCELLED`, the daily place is given back and the stock released. |
+| **Steps** | Confirmed, the store accepts by hand: the order becomes visible, and the deadline is now + 5 minutes.<br>Confirmed, the store accepts automatically: `ACCEPTED` at once, with the promised time.<br>Not confirmed: `CANCELLED`, the daily place is given back and the stock released.<br>Cancelled by the customer before this answer came: whatever it says, only the stock is released ([Cancel an order](#cancel-an-order)). |
 | **Transaction** | One per reply, 10 s |
 | **Repeated** | The order has left `CONFIRM_SENT`, so nothing changes; the deadline does not move |
-| **Messages sent** | None when confirmed; `ReleaseStockReservation` when not |
-| **Tests** | `StockReplyConsumersIT`, `StoreOrderIT` |
+| **Messages sent** | None when confirmed; `ReleaseStockReservation` when not, and always for an order the customer had cancelled |
+| **Tests** | `StockReplyConsumersIT`, `StoreOrderIT`, `CustomerCancelIT` |
 
-Whether a store accepts automatically, and its preparation time, are copied at placement. A change of these settings counts for later checkouts only. Nobody is told
-yet that an order was cancelled here.
+Whether a store accepts automatically, and its preparation time, are copied at placement. A change of these settings counts for later checkouts only. The
+customer finds the reason `STOCK_NOT_CONFIRMED` on the order; nobody sends a message (Q50).
 
 ## Show the store's orders
 
@@ -221,6 +223,39 @@ The query does not read the columns with name, phone and address at all. Only or
 
 So an order is rejected up to about 10 seconds after its deadline, or later when many are due. After an outage there is no extra time: what became overdue is rejected at
 once. `ACCEPT_JOB_ENABLED=false` stops the rejections; overdue orders then keep their stock.
+
+## Show the customer's orders
+
+| | |
+|---|---|
+| **Business function** | [MYO-01, MYO-02](../requirements/customer-orders.md); BR-FUL-02, BR-ORD-16, BR-USR-02 |
+| **Started by** | `GET /v1/order/me/orders` and `GET /v1/order/me/orders/{orderId}` |
+| **Code** | `CustomerOrderController` → `CustomerOrderQueryService` → `CustomerOrderViewPersistenceAdapter` |
+| **Steps** | 1. The customer comes from the token.<br>2. Read one page of this customer's placed orders, the newest first, or one order with its address. |
+| **Transaction** | One, read only, 5 s |
+| **Paging** | By the last row seen (time of placement and id). 1 to 20 per page, 10 by default |
+| **Errors** | 400 for a wrong page size, cursor or id; 401; 403 when the account is not a customer. For one order 404 when it does not exist, is not placed (yet) or belongs to somebody else: one answer for all three |
+| **Tests** | `CustomerOrderQueryServiceTest`, `CustomerOrderControllerTest`, `CustomerOrderViewSqlIT` |
+
+The list does not read the columns with name, phone and address. Notes and addresses are never in a log line.
+
+## Cancel an order
+
+| | |
+|---|---|
+| **Business function** | [MYO-03](../requirements/customer-orders.md); BR-ORD-09 |
+| **Started by** | `POST /v1/order/me/orders/{orderId}/cancel` with the customer the page shows in `X-Expected-User` |
+| **Code** | `CustomerOrderController` → `CancelOrderService` → `OrderDecisionTransactions.cancel`; after a late stock reply `StockSagaTransactions.releaseCancelled` |
+| **Steps** | 1. Check that the page shows the signed-in customer.<br>2. Lock the order, looked up by id and customer.<br>3. Check that the store has not accepted or rejected it.<br>4. Set `CANCELLED` with time and reason, and give back the place of the day.<br>5. Stock confirmed: release it. Confirm not answered yet: send nothing; the answer brings the release. |
+| **Transaction** | One, 5 s: the order, the counter and the message together |
+| **At the same moment** | The store's accept and reject, the automatic rejection and inventory's reply lock the same order. The first one wins; the customer hears `ORDER_ACCEPTED` or `ORDER_REJECTED`, or the store `ORDER_NOT_ACCEPTABLE` or `ORDER_NOT_REJECTABLE` |
+| **Repeated** | 200 again, nothing changes |
+| **Errors** | 400 without the header, or when it or the id is not a UUID; 401; 403 when the account is not a customer; 404 as above; 409 `ORDER_ACCEPTED`, `ORDER_REJECTED`, `SIGNED_IN_USER_CHANGED`; 503 `ORDER_BUSY`: nothing was written, try again |
+| **Messages sent** | `ReleaseStockReservation`, at once or with the late reply; the goods go back on sale |
+| **Tests** | `CancelOrderServiceTest`, `OrderDecisionTransactionsTest`, `CustomerCancelIT` |
+
+Why wait for the reply: a release sent while the confirm is still on its way could be read first, and then the two would contradict each other. The job below repeats the
+confirm until it is answered, so the stock always comes back. An order in this state needs the version that knows it: do not go back to an older order-service while one exists.
 
 ## Repeat a stock command
 
@@ -308,8 +343,9 @@ The order in which the switches are turned on and off, together with the cart's:
 
 ## Known limits
 
-- An accepted order cannot be cancelled or finished yet, and it keeps its stock as sold. Whether a store must be able to cancel at the launch: open question 94.
-- The customer does not see what the store decided (open question 74).
+- An accepted order cannot be cancelled by anybody or finished yet, and it keeps its stock as sold. Whether a store must be able to cancel at the launch: open question 94.
+- No page shows the customer what the store decided (open question 74).
+- Customers' reads share their database connections with the stores' calls (open question 92).
 - Members of a suspended merchant can still accept and reject (Q35).
 - Nothing raises an alarm: the numbers are there (`/actuator/metrics` on port 9068), but nobody collects them (open question 70).
 - Messages in a `.DLT` topic must be looked at and repeated by hand (open question 17).

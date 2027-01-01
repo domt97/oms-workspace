@@ -50,6 +50,7 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 | New orders cannot be read | The old list stays: "Could not check for new orders. This list may be old; it is tried again by itself." |
 | The user has no access to the store | "You have no access to the orders of this store. If you got access just now, or the merchant is new, it can take a minute." |
 | The stock of an order is not confirmed yet | The order is not shown. It appears when the stock is confirmed, usually within seconds |
+| The customer cancels a waiting order | It leaves "Waiting" with the next refresh. The store gets no message |
 
 **Fields shown**
 
@@ -113,6 +114,7 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 | Reject after the time is over, before the system did it | It works, with the reason the user chose |
 | A colleague decided otherwise first | The page shows how the order ended, for example "Order … is already accepted." |
 | A colleague decided the same first | It counts as done: "Order … is accepted." |
+| The customer cancelled first | "Order … was cancelled." Nothing else changes |
 | The same button twice | The order is decided once; the first reason stays |
 | No clear answer | "No clear answer from the server. You can safely try again." |
 | The page or the internet was down for more than 5 minutes | The order is rejected all the same. There is no extra time |

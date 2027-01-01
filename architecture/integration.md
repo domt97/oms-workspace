@@ -32,7 +32,7 @@ validate it (oms-core `MdcPropagation.restore`). It is not part of the payload s
 | `CheckoutPlaced` / `CheckoutRejected` | order-service, outbox (connector `order-outbox-cdc`) | same, key `cartId` | cart-service (groups `cart-checkout-placed`, `cart-checkout-rejected`) | `causationId, cartId, cartVersion, checkoutId, orders[]` / `reasons[{storeId?, sku?, code, deliveryFee?}]` (`deliveryFee` with `DELIVERY_FEE_CHANGED`: the current fee) | **Published**: `CheckoutRejected` for pre-reserve rejections, STALE, CONTENT_MISMATCH, a daily cap and a refused or timed-out reserve (all reasons at once, D3); `CheckoutPlaced` when every order is reserved, `causationId` = the stored command's (a copy of the command gets it again with its own). Stored and re-sent the same to every copy. **Consumed** by cart-service (`CheckoutReplyConsumers`): one final outcome ends the lock, a copy changes nothing |
 | `ReserveStock` *(command)* | order-service, outbox, in the placement transaction | Outbox → Debezium → Kafka, key `orderId` | inventory-service (group `inventory-reserve-stock`) | `merchantId, storeId, orderId, lines[1..100]{orderItemId, productId, sku, quantity}`. Schema: `contracts/events/ReserveStock.schema.json` | **Built** both sides: producer order-service (one per order, new `orderItemId`s), consumer `ReserveStockConsumer` (ADR 0006) |
 | `ConfirmStockReservation` *(command)* | order-service, at `PLACED`; re-sent from 150 s, doubling to 10 min, until a reply | same | inventory-service (group `inventory-confirm-stock-reservation`) | `merchantId, storeId, orderId` | **Built** both sides (`ConfirmStockReservationConsumer`) |
-| `ReleaseStockReservation` *(command)* | order-service, on checkout reject / reserve timeout / confirmation failure / store reject / accept deadline (later: cancel); re-sent like the confirm | same | inventory-service (group `inventory-release-stock-reservation`) | `merchantId, storeId, orderId, restock, reason` (`CHECKOUT_REJECTED`, `RESERVE_TIMEOUT`, `STOCK_NOT_CONFIRMED`, `STORE_REJECTED`, `ACCEPT_TIMEOUT`; restock true for all of them, BR-ORD-09) | **Built** both sides (`ReleaseStockReservationConsumer`) |
+| `ReleaseStockReservation` *(command)* | order-service, on checkout reject / reserve timeout / confirmation failure / store reject / accept deadline / customer cancel; re-sent like the confirm | same | inventory-service (group `inventory-release-stock-reservation`) | `merchantId, storeId, orderId, restock, reason` (`CHECKOUT_REJECTED`, `RESERVE_TIMEOUT`, `STOCK_NOT_CONFIRMED`, `STORE_REJECTED`, `ACCEPT_TIMEOUT`, `CUSTOMER_CANCELLED`; restock true for all of them, BR-ORD-09) | **Built** both sides (`ReleaseStockReservationConsumer`) |
 | `StockReserved` | inventory-service outbox (`StockReplyFactory`; connector `inventory-outbox-cdc`) | Outbox → Debezium → Kafka, key `orderId` | order-service (group `order-stock-reserved`) | `causationId, expiresAt, lines[{orderItemId, sku, quantity, expiresAt}]` | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service `StockReplyConsumers` |
 | `StockReservationRejected` | inventory-service | same | order-service (group `order-stock-reservation-rejected`) | `orderReason?` (`ORDER_CLOSED`, `STALE_COMMAND`), `lines[{orderItemId, sku, reason}]`, no stock counts | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service |
 | `StockReservationConfirmed` / `StockReservationConfirmationFailed` | inventory-service | same | order-service (groups `order-stock-reservation-confirmed`, `order-stock-reservation-confirmation-failed`) | `lines[{orderItemId, status}]`; failure `reason` (`UNKNOWN_ORDER`, `ORDER_CLOSED`, `NOT_RESERVED`) | **Built** — published by `inventory-outbox-cdc`; topic pre-created (6 partitions); consumed by order-service |
@@ -118,7 +118,7 @@ carries `note`, the shopper's note on the item or null (BR-CRT-09; oms-web does 
 customer or delivery data in any response. Every 4xx is an `ErrorResponse`; the codes are API (order-service `CLAUDE.md`). Routed
 by oms-gateway; called by oms-web's Seller Centre; actuator is on the management port only (9068), never routed.
 Its internal endpoint `by-key/expire` and the customer's `POST /v1/order/me/delivery-quotes` (a user token, no membership; off) are described
-under *The checkout*.
+under *The checkout*; the customer's own orders are in the next section.
 
 | Method | Path | Answers |
 |--------|------|---------|
@@ -126,6 +126,33 @@ under *The checkout*.
 | GET | `/{orderId}` | the order; 404 if not visible or the caller may not act for the store |
 | POST | `/{orderId}/accept` | 200 (also when already accepted); 404 (also no access, checked before the order is locked); 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_REJECTED`, `ORDER_NOT_ACCEPTABLE`; 503 `ORDER_BUSY` + `Retry-After` |
 | POST | `/{orderId}/reject` `{reason}` | 200 (also when already rejected, the first code kept); 400 unknown code (checked first); 404 (also no access); 409 `ACCEPT_WINDOW_CLOSED`, `ORDER_ACCEPTED`, `ORDER_NOT_REJECTABLE`; 503 |
+
+## REST — order-service, the customer's orders (prefix `/v1/order/me/orders`)
+
+The customer's own orders (BR-FUL-02, BR-ORD-09) with the user's token; the customer is always the token's `sub`. Reached through oms-gateway; oms-web does not
+call them yet. They need no switch: without real checkouts the list is empty. An order is there from the moment its checkout was placed; one that is still being
+checked, one refused with its checkout, another customer's and a missing one all answer the same 404 without a code.
+
+| Method | Path | Answers |
+|--------|------|---------|
+| GET | `?pageSize=1..20&after=` | 200 `{customerId, orders[], nextCursor, serverTime}`, newest first, 10 by default; an opaque cursor, `nextCursor` null on the last page; 400 `VALIDATION_FAILED` |
+| GET | `/{orderId}` | 200 the order; 400 when the id is not a UUID; 404 |
+| POST | `/{orderId}/cancel`, header `X-Expected-User`, no body | 200 the cancelled order, also when it was cancelled before (the first `reason` stays, so it can be `STOCK_NOT_CONFIRMED`). Checked in this order: 400 without the header, or when it or the id is not a UUID; 409 `SIGNED_IN_USER_CHANGED` (another user than the token's); 404; 409 `ORDER_ACCEPTED` (accepted or further on) or `ORDER_REJECTED`. After a 409 nothing was written |
+
+All three also answer 401 `UNAUTHENTICATED` and 403 (not a customer), both before anything else, and 503 `ORDER_BUSY` or `AUTH_UNAVAILABLE`, both with `Retry-After`.
+
+- **The order:** `{id, customerId, orderNumber, checkoutId, merchantId, storeId, storeName, status, reason, placedAt, acceptDueAt, acceptedAt, promisedReadyAt,
+  cancelledAt, canCancel, currency, itemsTotal, deliveryFee, total, lines[{sku, productName, skuName, quantity, unitPrice, lineTotal, note}], delivery}`.
+  `delivery` `{recipientName, phone, line1, line2, ward, district, city, postalCode, country}` is only in the answers about one order; the list does not have it.
+  Amounts are plain numbers in `currency` (the checkout of cart-service has `{amount, currency}` for the fee).
+- **`status`** is `PLACED`, `ACCEPTED`, `REJECTED` or `CANCELLED` today (BR-ORD-06 has more). **`reason`** says why it was rejected or cancelled: the store's codes (BR-ORD-17),
+  `ACCEPT_TIMEOUT`, `STOCK_NOT_CONFIRMED` or `CUSTOMER_CANCELLED`, else null. A client that does not know a code shows a general text.
+- **Null is possible** for `acceptDueAt` (stock not confirmed yet, also for good when the order was cancelled by then, or accepted automatically), `acceptedAt` (not accepted),
+  `promisedReadyAt` (not accepted, or the store has no preparation time), `cancelledAt` (not cancelled, or cancelled by a version that did not keep it), `storeName`, `deliveryFee` and
+  `total` of older orders, a line's `skuName` and `note`, and the delivery's `line2`, `ward`, `district` and `postalCode`.
+- **`canCancel`** is true while the store has not accepted. It is for the page; the cancel itself decides on the locked order. After a 409 or without a clear answer the client reads the
+  order again before it says anything; repeating a cancel is safe.
+- A client drops an answer whose `customerId` is not the user it shows.
 
 ## REST — auth-service (`:8088`, prefix `/internal/v1/auth`, oms-gateway only)
 
@@ -188,6 +215,7 @@ oms-gateway; used by the storefront of oms-web.
 | cart-service | stores-service | `POST /internal/v1/store/cart-items` (**built**, ADR 0011) | Current facts of the cart's items and stores in one call; also checks an item before it is added. Details below |
 | cart-service | inventory-service | `POST /internal/v1/inventory/availability` (**built**, ADR 0011) | Whether the cart's items can be bought now. Details below |
 | cart-service | order-service | `POST /internal/v1/order/customers/{customerId}/checkouts/by-key/expire` (**built**; called by cart-service's job from 11 minutes after `requestedAt`) | Unlock a stuck checkout: idempotent, inserts `EXPIRED` or returns the stored outcome. *The checkout* |
+| oms-web | order-service | `GET /v1/order/me/orders`, `GET …/{orderId}`, `POST …/{orderId}/cancel` (**built**, not called yet) | The customer's orders and their cancel. *REST — order-service, the customer's orders* |
 | oms-web | order-service | `POST /v1/order/me/delivery-quotes` (**built** in order-service, off, not called yet; the customer comes from the token, ADR 0010) | Delivery fee per store before checkout (BR-PRC-03). *The checkout* |
 
 **`order-quote`** (stores-service `OrderQuoteInternalController`, `@Hidden`; order-service sends its own service token, client credentials, audience `oms-internal`):
@@ -320,7 +348,7 @@ handling of `PlaceCheckout` by `PLACE_CHECKOUT_ENABLED` of order-service. `by-ke
 | Service | Method | Path | Request | Answers |
 |---|--------|------|---------|---------|
 | cart | POST | `/v1/cart/me/checkout` | `{cartId, version, pricesDigest, delivery, quotes[{storeId, quoteId}]}`, header `X-Expected-User` | 202 the checkout (below); 409 `CHECKOUT_CONTENT_CHANGED`, `CHECKOUT_IN_PROGRESS`, `CART_CHANGED`, `CHECKOUT_BLOCKED` or `PRICES_CHANGED`; 503 `CHECKOUT_NOT_OPEN` (no `Retry-After`) or `PRICE_UNKNOWN` + `Retry-After: 1` |
-| cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout: an open one whatever its age, a decided one for 720 hours (30 days) after its decision; without one `cartId`, `version` and `status` are null and the lists empty |
+| cart | GET | `/v1/cart/me/checkout` | – | 200 the customer's newest checkout: an open one whatever its age, a decided one for 720 hours (30 days) after its decision; without one `cartId`, `version` and `status` are null and the lists empty, `customerId` is there all the same |
 | order | POST | `/v1/order/me/delivery-quotes` | `{address, stores[{merchantId, storeId}]}`, 1–10 stores, each once; `address` as in `PlaceCheckout` (BR-ORD-15); a name or phone is ignored | 200 `{quotes[]}` in the order asked: per store `{storeId, quoteId, fee, currency}`, or `{storeId, code}` with `DELIVERY_UNAVAILABLE` (final: not this merchant's store, no fee in its currency, or no delivery there) or `STORE_UNAVAILABLE` (no usable answer from stores-service within the 5 s for all stores: ask again). Otherwise, in this order: 415 `UNSUPPORTED_MEDIA_TYPE` (without any content type: 415 without a code, after the 403); 413 `PAYLOAD_TOO_LARGE` (a body above 16 KB, on every path of order-service); 401, or 503 `AUTH_UNAVAILABLE` + `Retry-After`; 403 not a customer; 400 `VALIDATION_FAILED`; 503 `CHECKOUT_NOT_OPEN`; 503 `DELIVERY_QUOTES_BUSY`, then `ORDER_BUSY`, both with `Retry-After: 1` |
 | order | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `{cartId, cartVersion}`; only client `cart-service` | 200 `{status, checkoutId, orders[], reasons[]}`; 400 `VALIDATION_FAILED`; 401 / 403 (*Access*, below); 404 the key belongs to another customer; 503 `ORDER_BUSY` + `Retry-After` (nothing written) or `AUTH_UNAVAILABLE` |
 
@@ -358,9 +386,9 @@ handling of `PlaceCheckout` by `PLACE_CHECKOUT_ENABLED` of order-service. `by-ke
 - **A quote** belongs to one customer, merchant and store and counts for 24 hours. Asking again with an unchanged fee gives the same `quoteId` and starts its 24 hours
   again; another fee gives another id. At placement one that does not match, or is gone, counts as
   "the shown fee is not known": `DELIVERY_FEE_CHANGED` with the current fee (ADR 0007).
-- **The checkout:** `{cartId, version, status, orders[{orderId, merchantId, storeId, orderNumber}], reasons[{storeId?, sku?, code, deliveryFee? {amount, currency}}]}`. `status`
+- **The checkout:** `{customerId, cartId, version, status, orders[{orderId, merchantId, storeId, orderNumber}], reasons[{storeId?, sku?, code, deliveryFee? {amount, currency}}]}`. `status`
   is `PLACING`, `PLACED` or `REJECTED`; the reasons are those of `CheckoutRejected`. The POST's 202 always has `repeated`: true when an
-  earlier request had started this checkout, else false; the GET does not have it. It never repeats the delivery data. A
+  earlier request had started this checkout, else false; the GET does not have it. `customerId` says whose answer it is: a client drops it when that is not the user it shows. It never repeats the delivery data. A
   client that does not know a reason shows a general text.
 - **`by-key/expire`:** `status` is `PLACED`, `REJECTED`, `STALE`, `EXPIRED` or `PENDING`, with `orders` as in `CheckoutPlaced` and `reasons` as in
   `CheckoutRejected`; both lists are always there, and both are empty for `PENDING`, the only status that is not final. It can be repeated.

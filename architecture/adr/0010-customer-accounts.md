@@ -102,5 +102,5 @@ question 87) and a check of the sign-up limit against real numbers.
 - One more service to run for a small table; it pays off with saved addresses, deletion and the cart.
 - The merchant limit holds per account, not per person (open question 33).
 - cart-service will need `/v1/cart/me` and, with the real checkout, the event of a deleted profile; it does not ask for
-  a profile (ADR 0011). order-service will need `/v1/order/me/…` with 404 for another customer's order, an index on
-  customer and date, and the actor check of open question 85.
+  a profile (ADR 0011). order-service has `/v1/order/me/orders` with 404 for another customer's order and an index on
+  customer and date; its history records a customer's cancel as `CUSTOMER` without a user id, because the order already names the customer.

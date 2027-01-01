@@ -1,14 +1,14 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) the steps 1 to 6 of M1 are built, switched off.
+of part B (*Part B*) the steps 1 to 6 of M1 are built, switched off, and of M2 the services (the customer's orders and their cancel), not the pages.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
 ## Context
 The shopper's cart is kept in one browser: it is gone on another device, and its checks run in the page. BR-CRT-01..06 ask for a
-cart on the server. The real checkout behind it still waits for the go-live gate D1 (ADR 0007): cancel,
-the booking of the delivery, the customer's order view and the confirmed email are not built. The cart itself needs none of them.
+cart on the server. The real checkout behind it still waits for the go-live gate D1 (ADR 0007): when this was decided, cancel,
+the booking of the delivery, the customer's order view and the confirmed email were not built. The cart itself needs none of them.
 
 ## Decision
 **Decisions of the product owner.**

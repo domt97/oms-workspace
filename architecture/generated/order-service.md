@@ -8,6 +8,9 @@
 |---|---|---|---|
 | internal (hidden) | POST | `/internal/v1/order/customers/{customerId}/checkouts/by-key/expire` | `CheckoutExpiryInternalController#expire` |
 | public | POST | `/v1/order/me/delivery-quotes` | `DeliveryQuoteController#quote` |
+| public | GET | `/v1/order/me/orders` | `CustomerOrderController#list` |
+| public | GET | `/v1/order/me/orders/{orderId}` | `CustomerOrderController#get` |
+| public | POST | `/v1/order/me/orders/{orderId}/cancel` | `CustomerOrderController#cancel` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | `StoreOrderController#list` |
 | public | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | `StoreOrderController#get` |
 | public | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | `StoreOrderController#accept` |
@@ -35,7 +38,7 @@
 
 Contract check: all 2 events that `architecture/contracts/events/` attributes to this service were found.
 
-## Database tables (latest migration: `V11__orders_fee_and_store_name.sql`)
+## Database tables (latest migration: `V12__customer_orders.sql`)
 
 - `checkouts` (created in V2__checkouts.sql)
 - `delivery_quotes` (created in V10__delivery_quotes.sql)
@@ -56,10 +59,13 @@ Contract check: all 2 events that `architecture/contracts/events/` attributes to
 
 - `AcceptOrderUseCase`
 - `ApplyMemberSnapshotUseCase`
+- `CancelOrderUseCase`
 - `ExpireCheckoutUseCase`
 - `ExpireDueReservesUseCase`
+- `GetCustomerOrderUseCase`
 - `GetStoreOrderUseCase`
 - `HandleStockReplyUseCase`
+- `ListCustomerOrdersUseCase`
 - `ListStoreOrdersUseCase`
 - `PlaceCheckoutUseCase`
 - `PurgeDeliveryQuotesUseCase`
