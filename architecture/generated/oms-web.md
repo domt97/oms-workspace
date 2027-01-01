@@ -13,6 +13,8 @@
 | POST | `/auth/sign-out-everywhere` | oms-gateway | `AccountController#signOutEverywhere` | oms-web/src/adapters/http/auth/authService.ts |
 | POST | `/auth/sign-up` | oms-gateway | `AccountController#signUp` | oms-web/src/adapters/http/auth/authService.ts |
 | GET | `/v1/cart/me` | cart-service | `CartController#get` | oms-web/src/adapters/http/cart/cartService.ts |
+| GET | `/v1/cart/me/checkout` | cart-service | `CheckoutController#newest` | oms-web/src/adapters/http/checkout/checkoutService.ts |
+| POST | `/v1/cart/me/checkout` | cart-service | `CheckoutController#start` | oms-web/src/adapters/http/checkout/checkoutService.ts |
 | POST | `/v1/cart/me/clear` | cart-service | `CartController#clear` | oms-web/src/adapters/http/cart/cartService.ts |
 | POST | `/v1/cart/me/lines` | cart-service | `CartController#add` | oms-web/src/adapters/http/cart/cartService.ts |
 | DELETE | `/v1/cart/me/lines/{lineId}` | cart-service | `CartController#remove` | oms-web/src/adapters/http/cart/cartService.ts |
@@ -25,6 +27,10 @@
 | POST | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-adjustments` | inventory-service | `StoreInventoryController#adjust` | oms-web/src/adapters/http/inventory/inventoryService.ts |
 | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/inventories/{id}/stock-movements` | inventory-service | `StoreInventoryController#movements` | oms-web/src/adapters/http/inventory/inventoryService.ts |
 | GET | `/v1/inventory/merchants/{merchantId}/stores/{storeId}/products/{productId}/inventories` | inventory-service | `StoreInventoryController#byProduct` | oms-web/src/adapters/http/inventory/inventoryService.ts |
+| POST | `/v1/order/me/delivery-quotes` | order-service | `DeliveryQuoteController#quote` | oms-web/src/adapters/http/checkout/checkoutService.ts |
+| GET | `/v1/order/me/orders` | order-service | `CustomerOrderController#list` | oms-web/src/adapters/http/orders/customerOrdersService.ts |
+| GET | `/v1/order/me/orders/{orderId}` | order-service | `CustomerOrderController#get` | oms-web/src/adapters/http/orders/customerOrdersService.ts |
+| POST | `/v1/order/me/orders/{orderId}/cancel` | order-service | `CustomerOrderController#cancel` | oms-web/src/adapters/http/orders/customerOrdersService.ts |
 | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders` | order-service | `StoreOrderController#list` | oms-web/src/adapters/http/orders/ordersService.ts |
 | GET | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}` | order-service | `StoreOrderController#get` | oms-web/src/adapters/http/orders/ordersService.ts |
 | POST | `/v1/order/merchants/{merchantId}/stores/{storeId}/orders/{orderId}/accept` | order-service | `StoreOrderController#accept` | oms-web/src/adapters/http/orders/ordersService.ts |
@@ -61,7 +67,7 @@
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/products/{productId}` | stores-service | `StoreProductController#update` | oms-web/src/adapters/http/stores/storesService.ts |
 | PUT | `/v1/store/merchants/{merchantId}/stores/{storeId}/reopen` | stores-service | `StoreController#reopenStore` | oms-web/src/adapters/http/stores/storesService.ts |
 
-Endpoint check: all 54 calls match an endpoint of a service (method and path shape).
+Endpoint check: all 60 calls match an endpoint of a service (method and path shape).
 
 ## Ports (`src/ports/index.ts`)
 
@@ -69,7 +75,9 @@ Endpoint check: all 54 calls match an endpoint of a service (method and path sha
 - `CartPort`
 - `CatalogPort`
 - `CategoryPort`
+- `CheckoutPort`
 - `CollectionPort`
+- `CustomerOrderPort`
 - `InventoryPort`
 - `InvitationPort`
 - `MemberPort`
