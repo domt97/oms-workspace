@@ -7,9 +7,10 @@ After ordering, the customer follows each order until it arrives. An order belon
 | MYO-01 | See my orders | Demo |
 | MYO-02 | See one order | Not built |
 | MYO-03 | Cancel an order | Not built |
+| MYO-04 | Report a problem after the delivery | Not built |
 
 **What the page does today:** "Orders" in the storefront shows only demonstration orders kept in this browser, with the text "Demo orders, stored in this
-browser. No shop has received them." Real orders are stored by the marketplace, but no customer can see them yet. These three functions must exist before real customers may order (open question 74).
+browser. No shop has received them." Real orders are stored by the marketplace, but no customer can see them yet. MYO-01 to MYO-03 must exist before real customers may order (open question 74); MYO-04 is planned for later.
 
 **The steps of an order** (BR-ORD-06). The words that customers will read are not decided; these are ours.
 
@@ -125,3 +126,52 @@ browser. No shop has received them." Real orders are stored by the marketplace, 
 - Whether an order that is still being checked can be cancelled.
 - Whether the customer must give a reason.
 - What a customer can do when the store accepted, but they no longer want the order: there is no way to ask the store.
+
+---
+
+## MYO-04 Report a problem after the delivery
+
+**User story:** As a customer, I want to report an item that is wrong, broken, missing or not as described, so that I get my money back or the right item.
+
+| | |
+|---|---|
+| **Who** | The customer who placed the order |
+| **Where** | Not designed; on the order of MYO-02 |
+| **Before** | The order was delivered at most 3 days ago |
+| **After** | The store has the report and can decide |
+| **State** | Not built, planned for later |
+
+**Decided so far** (BR-ORD-18)
+
+| The customer chooses | Options |
+|---|---|
+| Which items | One or more items of the order, and how many of each |
+| What is wrong | Wrong item, broken, missing, not as described |
+| What they want | The money back, or the item sent again |
+| Extra, not required | A short note, photos |
+
+| Case | What happens |
+|---|---|
+| The store agrees | The customer gets the money back or the item again, as chosen |
+| The customer wants the item again, but the store has none left | The customer gets the money back |
+| The store and the customer do not agree | The marketplace's support decides |
+| More than 3 days after the delivery | No report is possible |
+| The customer has only changed their mind | This is not a reason; there is no such choice |
+
+**Example:** one of two cups arrives broken. The customer chooses the cup, 1 piece, "broken" and "send again". The store agrees and sends one cup.
+
+**Rules:** BR-ORD-18, BR-PAY-03
+
+**Acceptance criteria**
+1. Given an order of 2 cups delivered yesterday, when the customer reports 1 broken cup, then the store sees the item, the number 1, the reason and the wish.
+2. Given an order delivered 4 days ago, then no problem can be reported.
+3. Given the wish "send again" and no piece left in the store, then the customer gets the money back.
+4. Given an order of somebody else, then no problem can be reported, and the answer does not tell that the order exists.
+
+**Open points**
+- How long the store has to answer, how money paid in cash is given back, whether the delivery fee is given back, whether the goods go back to the store, and who pays
+  for sending an item again (Q55).
+- Whether an item sent again is a new order without payment or a second delivery of the same order (Q55).
+- Who works for the marketplace's support (Q49).
+- The limits for the note and the photos, how long they are kept, and who may see them: both can hold personal data.
+- Whether the law asks for more, for example longer than 3 days (Q54).

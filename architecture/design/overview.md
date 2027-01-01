@@ -89,7 +89,8 @@ The same as pictures: [cart.md](../flows/cart.md), [checkout-placement.md](../fl
 | Missing | Where it is described |
 |---|---|
 | A page for the real checkout. The customer's own orders: no page and no call | [checkout.md](../requirements/checkout.md), [customer-orders.md](../requirements/customer-orders.md) |
-| Cancelling an order, by the customer or the store. Everything after "accepted": preparing, delivery, cash, returns | [store-orders.md](../requirements/store-orders.md), [delivery-and-cash.md](../requirements/delivery-and-cash.md) |
+| Cancelling an order, by the customer or the store. Everything after "accepted": preparing, delivery, cash, returns | [store-orders.md](../requirements/store-orders.md), [customer-orders.md](../requirements/customer-orders.md), [delivery-and-cash.md](../requirements/delivery-and-cash.md) |
+| A delivery area per store: every store delivers everywhere | [stores.md](../requirements/stores.md) |
 | A real delivery partner; there is only a simulated one | [delivery-and-cash.md](../requirements/delivery-and-cash.md) |
 | A confirmed email, and "forgot password" | open question 77 |
 | A search over all shops | open question 34 |
