@@ -60,22 +60,21 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 | Time left to accept | Only in "Waiting" |
 | Placed, accepted, ready by | Only the times already known |
 | Quantity, product, option, code, row total | One row per item |
+| Note | What the customer wrote on the item, below its row (CART-04) |
 | Items total | Without the delivery fee |
 | Reason | Only for a rejected order |
 
-**Never shown:** the customer's name, phone number and address (BR-ORD-17).
+**Never shown:** the customer's name, phone number and address (BR-ORD-17), unless the customer writes them into a note.
 
 **Rules:** BR-USR-03, BR-USR-06, BR-ORD-10, BR-ORD-16, BR-ORD-17, BR-CRT-09
 
 **Acceptance criteria**
 1. Given two waiting orders, then the one with less time left is first.
 2. Given an open page, when a new order is placed and its stock is confirmed, then it appears within 15 seconds without a reload.
-3. Given an order, then no customer name, phone number or address is on the page.
+3. Given an order without notes, then no customer name, phone number or address is on the page.
 4. Given staff of store A, when they open the orders of store B, then they see no order, only that they have no access.
 5. Given an order whose stock is not confirmed, then the store does not see it.
-
-**Open points**
-- The customer's note on an item is saved with the order, but the page does not show it yet.
+6. Given an item with a note, then the note is shown below this item, exactly as written.
 
 ---
 

@@ -126,7 +126,7 @@ There are three limits against guessing: per network address (60 in a minute), p
 | **Tests** | `RefreshIT`, `SignInIT`, `RedisDownIT` (gateway); `SessionServicesTest`, `RefreshRotationIT` (auth-service) |
 
 The end after 10 hours comes from Keycloak: from then on it refuses the refresh. The storefront reports clicks and scrolling at most every 5 minutes (BR-USR-17), so the 30 minutes
-can end up to 5 minutes early there.
+can end up to 5 minutes early there. Pages that ask for news by themselves keep the session alive: [web.md](web.md#the-session-in-the-browser).
 
 *Example: Lan leaves a product page open for 20 minutes and then opens her cart. The access token ended long ago, but the session still lives. The gateway gets a new token and Lan notices nothing. If she comes back after more than
 30 minutes without doing anything, she has to sign in again.*

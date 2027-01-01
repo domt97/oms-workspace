@@ -4,29 +4,29 @@ After ordering, the customer follows each order until it arrives. An order belon
 
 | Id | Function | State |
 |---|---|---|
-| MYO-01 | See my orders | Built, no page; the page is a demo |
-| MYO-02 | See one order | Built, no page |
-| MYO-03 | Cancel an order | Built, no page |
+| MYO-01 | See my orders | Built, off |
+| MYO-02 | See one order | Built, off |
+| MYO-03 | Cancel an order | Built, off |
 | MYO-04 | Report a problem after the delivery | Not built |
 
-**What the page does today:** "Orders" in the storefront shows only demonstration orders kept in this browser, with the text "Demo orders, stored in this
-browser. No shop has received them." The service for MYO-01 to MYO-03 is built, but no page uses it yet. These pages must exist before real customers may order (open question 74); MYO-04 is planned for later.
+**Until the real checkout is opened,** "Orders" in the storefront shows only demonstration orders kept in this browser, with the text "Demo orders, stored in this
+browser. No shop has received them." The pages below are opened together with the checkout; MYO-04 is planned for later.
 
-**The steps of an order** (BR-ORD-06). The words that customers will read are not decided; these are ours.
+**The steps of an order** (BR-ORD-06)
 
-| Step | Meaning for the customer | Can the customer cancel? |
+| Step, in the words of the page | Meaning for the customer | Can the customer cancel? |
 |---|---|---|
-| Being checked | The marketplace checks price, stock and store. Takes seconds; the order is not in the customer's list yet | No |
-| Placed | The store has 5 minutes to answer | Yes |
-| Accepted | The store prepares the order; the time when it is ready is known | No, only the store |
-| Being prepared | | No, only the store |
-| Ready | Waits for the driver | No, only the store |
-| On its way | The driver has it | No |
-| Delivered | The customer has it and has paid | No |
-| Completed | The cash was compared with the partner's report. Nothing changes for the customer | No |
-| Rejected | The store said no, or did not answer in 5 minutes | – |
-| Cancelled | By the customer, by the store, or by the marketplace when the stock could not be confirmed | – |
-| Delivery failed | The driver could not hand it over | – |
+| (not shown) | The marketplace checks price, stock and store. Takes seconds; the order is not in the customer's list yet | No |
+| "Waiting for the shop" | The store has 5 minutes to answer | Yes |
+| "Accepted" | The store prepares the order; the time when it is ready is known | No, only the store |
+| "Being prepared" | | No, only the store |
+| "Ready" | Waits for the driver | No, only the store |
+| "On its way" | The driver has it | No |
+| "Delivered" | The customer has it and has paid | No |
+| "Delivered" too | Completed: the cash was compared with the partner's report. Nothing changes for the customer | No |
+| "Rejected" | The store said no, or did not answer in 5 minutes | – |
+| "Cancelled" | By the customer, by the store, or by the marketplace when the stock could not be confirmed | – |
+| "Not delivered" | The driver could not hand it over | – |
 
 ---
 
@@ -39,14 +39,21 @@ browser. No shop has received them." The service for MYO-01 to MYO-03 is built, 
 | **Who** | The signed-in customer; only their own orders |
 | **Where** | Storefront → "Orders" |
 | **After** | Nothing changes |
-| **State** | Built, no page; the page is a demo |
+| **State** | Built, off |
 
-**Decided so far**
+**How it works**
 - The list shows one entry for each store's order, the newest first, a few at a time with "Show more". There is no search and no filter.
+- An entry shows the store, the step, the first three items, the total, the time and the order number; "Ready by …" when the store has accepted, or the reason when the order was rejected or cancelled.
+- While one of them waits for the store, the list is refreshed by itself every 15 seconds, for at most 10 minutes after the page was opened or shown again. Only the newest 10 orders are read again.
 - An order is in the list from the moment it is placed, also when it was rejected or cancelled later.
 - A checkout with items from several stores becomes one order per store (BR-ORD-01), and each lives on its own (BR-ORD-13).
 - An order has a number people can read, for example `SAIGONBREW_NH_Q1-261227-001` (BR-ORD-10).
 - A customer sees only their own orders. For an order of somebody else the answer is the same as for one that does not exist; this holds for all customer data.
+
+| Case | What happens |
+|---|---|
+| No orders | "No orders yet." with "Start shopping" |
+| The list cannot be read | "Could not load your orders." with "Try again". A list that is shown already stays: "Could not check for news. This list may be old." |
 
 **Rules:** BR-ORD-01, BR-ORD-06, BR-ORD-10, BR-ORD-13, BR-USR-02
 
@@ -67,17 +74,29 @@ browser. No shop has received them." The service for MYO-01 to MYO-03 is built, 
 | | |
 |---|---|
 | **Who** | The customer who placed it |
-| **Where** | No page yet; from the list of MYO-01 |
+| **Where** | "See the order" in the list of MYO-01, or the order number after the checkout |
 | **After** | Nothing changes |
-| **State** | Built, no page |
+| **State** | Built, off |
 
-**Decided so far**
+**How it works**
+- While the order waits, the page says "The shop has not answered yet. It has 5 minutes; an order without an answer is rejected." and is refreshed like the list; "Check again" refreshes it at once.
 - When the store has accepted, the customer sees when the order will be ready: time of acceptance plus the preparation time of the store. When the store is late, this time is
   to be updated; no store can tell that yet (BR-FUL-02, BR-STO-08).
 - When the stock could not be confirmed, the order is cancelled and the customer is told that the items are no longer reserved (BR-ORD-16).
 - Items, prices, delivery fee and total are those of the moment of ordering, whatever the seller changes later (BR-ORD-03, BR-CAT-07).
 - The customer sees the address and the phone number they gave, and their note on each item.
-- A rejected or cancelled order tells why: out of stock, too busy, closing soon, another reason, no answer in time, stock no longer reserved, or cancelled by the customer.
+- A rejected or cancelled order tells why:
+
+| Reason | Text |
+|---|---|
+| Out of stock | "The shop ran out of an item." |
+| Too busy | "The shop is too busy right now." |
+| Closing soon | "The shop is closing." |
+| Another reason | "The shop could not take this order." |
+| No answer in time | "The shop did not answer in time." |
+| Stock not confirmed | "The items are no longer reserved, so this order was cancelled." |
+| Cancelled by the customer | "You cancelled this order." |
+
 - A placed order is never changed. To change it, the customer cancels and orders again (BR-ORD-11).
 
 **Rules:** BR-CAT-07, BR-FUL-02, BR-ORD-03, BR-ORD-06, BR-ORD-11, BR-ORD-16, BR-STO-08
@@ -86,9 +105,10 @@ browser. No shop has received them." The service for MYO-01 to MYO-03 is built, 
 1. Given an order accepted at 10:00 by a store with 15 minutes of preparation, then the customer sees 10:15.
 2. Given a price changed after the order, then the order still shows the old price.
 3. Given a store that did not answer in 5 minutes, then the customer sees that the order was rejected.
+4. Given an open page with a waiting order, when the store accepts, then the page shows it within 15 seconds without a reload.
+5. Given the address of an order of somebody else, then "This order was not found." is shown.
 
 **Open points**
-- Which text the customer reads for each reason of a rejection (out of stock, too busy, closing soon, other, no answer).
 - Whether the customer is also told by email or message at the launch (Q50). Messages to customers are planned for a later phase ([vision.md](../vision.md)).
 - How a store tells that it is late.
 - Whether the driver's name or phone is shown.
@@ -102,12 +122,15 @@ browser. No shop has received them." The service for MYO-01 to MYO-03 is built, 
 | | |
 |---|---|
 | **Who** | The customer who placed it |
-| **Where** | No page yet; on the order of MYO-02 |
+| **Where** | On the order of MYO-02 → "Cancel order…" |
 | **Before** | The store has not accepted yet |
 | **After** | The order is cancelled and its pieces are back in the store's stock. The other orders of the same checkout stay |
-| **State** | Built, no page |
+| **State** | Built, off |
 
-**Decided so far:** the customer gives no reason; the page only asks "Are you sure?".
+**Main flow**
+1. The customer presses "Cancel order…".
+2. The page asks "Are you sure? The order cannot be brought back." with "Cancel the order" and "Keep it". No reason is asked for.
+3. The order shows "Cancelled" and "You cancelled this order."
 
 | Case | What happens |
 |---|---|
@@ -115,7 +138,9 @@ browser. No shop has received them." The service for MYO-01 to MYO-03 is built, 
 | The 5 minutes of the store are over, but the order is not rejected yet | The customer can still cancel |
 | The order is still being checked | It cannot be cancelled, and the customer does not see it yet |
 | The order is cancelled already | Nothing changes; the customer sees it as cancelled |
-| The store accepted a moment before | Too late: only the store can cancel now, with a reason ([ORD-05](store-orders.md)) |
+| The store accepted a moment before | "Too late to cancel: the shop has accepted your order." Only the store can cancel now, with a reason ([ORD-05](store-orders.md)) |
+| The store rejected a moment before | "This order had already been rejected." |
+| No clear answer | The page looks at the order. When that does not tell, "It is not known whether your order was cancelled. Press again: that is safe." |
 | The store accepts automatically | There is no time to cancel, because the order is accepted at once (BR-ORD-08) |
 | Money | Nothing to give back, because the customer pays on delivery |
 

@@ -4,18 +4,18 @@
 read a function: [README.md](README.md). Decision: [ADR 0011](../adr/0011-cart-service.md). The races one by one: [flow: cart](../flows/cart.md). Fields, flags and
 error codes: [integration.md](../integration.md), *REST — cart-service*.
 
-**State:** the cart is built and used by the storefront. The checkout is built and switched off (`CHECKOUT_ENABLED`) until the launch conditions are met, and the
-storefront does not call it yet.
+**State:** the cart is built and used by the storefront. The checkout is built and switched off (`CHECKOUT_ENABLED`) until the launch conditions are met; the
+checkout page that calls it is switched off too (`VITE_REAL_CHECKOUT`).
 
 | Function | Started by | State |
 |---|---|---|
 | [Show the cart](#show-the-cart) | The cart page | Built |
 | [Show the number of items](#show-the-number-of-items) | Every page of the storefront | Built |
 | [Add an item](#add-an-item) | A product page | Built |
-| [Change the quantity or the note](#change-the-quantity-or-the-note) | The cart page | Built; the page has no field for the note yet |
+| [Change the quantity or the note](#change-the-quantity-or-the-note) | The cart page | Built; the field for the note is off with the real checkout |
 | [Remove an item or empty the cart](#remove-an-item-or-empty-the-cart) | The cart page removes; only the storefront's demo checkout empties | Built |
-| [Start a checkout](#start-a-checkout) | The checkout page, later | Built, off |
-| [Show the checkout](#show-the-checkout) | The checkout page, later | Built, off |
+| [Start a checkout](#start-a-checkout) | The checkout page | Built, off |
+| [Show the checkout](#show-the-checkout) | The checkout page | Built, off |
 | [End a checkout](#end-a-checkout) | Messages `CheckoutPlaced` and `CheckoutRejected` | Built, off |
 | [Follow up a checkout without an answer](#follow-up-a-checkout-without-an-answer) | Job, every 10 s | Built, off |
 | [Close and delete old carts](#close-and-delete-old-carts) | Job, every 5 minutes | Built |

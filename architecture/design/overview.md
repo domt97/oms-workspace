@@ -29,7 +29,7 @@ Solid lines are calls that wait for an answer; dotted lines are messages. The da
 
 | Program | Does | Owns the data | Details |
 |---|---|---|---|
-| oms-web | The pages for customers and merchants | Nothing. Demo orders stay in the browser | [web.md](web.md) |
+| oms-web | The pages for customers and merchants | Nothing. While the real checkout is off, demo orders stay in the browser | [web.md](web.md) |
 | oms-gateway | The only door from outside, except that an import file goes from the browser straight to S3; keeps the session and passes requests on | Sessions, in Redis | [sign-in-and-gateway.md](sign-in-and-gateway.md) |
 | auth-service | Sign-up, sign-in, password | Only short-lived counters of sign-in attempts, in Redis. The accounts are in Keycloak | [sign-in-and-gateway.md](sign-in-and-gateway.md) |
 | customer-service | The customer's name and phone number | Customer profiles | [customer-profile.md](customer-profile.md) |
@@ -65,7 +65,7 @@ The members are kept in stores-service. inventory-service and order-service have
 
 ## From the product to the order
 
-*Lan buys two shirts from the store "Áo Đẹp".* The services for the checkout are **built, but off**. The real page is not built; today the page uses a demo.
+*Lan buys two shirts from the store "Áo Đẹp".* The checkout and its page are **built, but off**; today the page is a demo.
 
 | Step | What happens | Function |
 |---|---|---|
@@ -88,7 +88,6 @@ The same as pictures: [cart.md](../flows/cart.md), [checkout-placement.md](../fl
 
 | Missing | Where it is described |
 |---|---|
-| Pages for the real checkout and for the customer's own orders, with cancelling; the services are there | [checkout.md](../requirements/checkout.md), [customer-orders.md](../requirements/customer-orders.md) |
 | Cancelling an order by the store. Everything after "accepted": preparing, delivery, cash, returns | [store-orders.md](../requirements/store-orders.md), [customer-orders.md](../requirements/customer-orders.md), [delivery-and-cash.md](../requirements/delivery-and-cash.md) |
 | A delivery area per store: every store delivers everywhere | [stores.md](../requirements/stores.md) |
 | A real delivery partner; there is only a simulated one | [delivery-and-cash.md](../requirements/delivery-and-cash.md) |

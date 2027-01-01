@@ -8,7 +8,7 @@ fixes no price: it is a list of wishes until the order is placed.
 | CART-01 | Add an item | Built |
 | CART-02 | View the cart | Built |
 | CART-03 | Change the quantity | Built |
-| CART-04 | Write a note for the store | Built, no page |
+| CART-04 | Write a note for the store | Built, off |
 | CART-05 | Remove an item | Built |
 | CART-06 | See the number of items | Built |
 | CART-07 | Close a cart after 7 days | Built |
@@ -64,6 +64,7 @@ refused (BR-CRT-04). This applies once placing orders is on.
 | The item is not sold any more | "The shop does not sell this item any more. Nothing was added." |
 | 100 different items are in the cart, and a new one is added | "Your cart has 100 different items, the most it can hold. Remove one first." |
 | Items of 10 stores are in the cart, and one of another store is added | "Your cart has items from 10 shops, the most it can hold. Remove a shop's items first." |
+| An order is being placed from the cart | "Your last order is still being placed. Nothing was added. Try again in a moment." |
 | The store's data cannot be read | "The shop's data cannot be read right now. Nothing was added. Try again in a moment." |
 | No answer, for example a lost connection | "It is not known whether it was added. Press again: it counts once." |
 | Pressed again after a lost answer, but the item was added and removed meanwhile | "It was added before and has been removed since" |
@@ -109,7 +110,7 @@ refused (BR-CRT-04). This applies once placing orders is on.
 1. The customer opens the cart.
 2. The system reads the current names, prices, stock and opening state of every store in the cart.
 3. The page shows the items by store, each store with its subtotal, and the total of all items.
-4. The customer goes on with **Check out**. The button says how many orders it will be, for example "Check out (2 orders)". Today it leads to a demo page whose "Place order" (or "Place 2 orders") orders nothing, but empties the cart.
+4. The customer goes on with **Check out**. The button says how many orders it will be, for example "Check out (2 orders)". It leads to the checkout (CHK-01). Until the real one is opened it is a demo page whose "Place order" (or "Place 2 orders") orders nothing, but empties the cart.
 
 **Other flows**
 
@@ -122,6 +123,7 @@ refused (BR-CRT-04). This applies once placing orders is on.
 | Some facts cannot be read | The known data are shown with "Some prices or stock could not be checked right now. They are checked again before you order." Nothing is blocked by it |
 | An item or store has a problem | It stays in the cart with a text (below). "Check out" is off: "Fix or remove the flagged items to continue." |
 | The cart was changed on another device or tab | The page loads again when the customer comes back to it |
+| An order is being placed from this cart | "Your order is being placed. Your cart cannot change until that is done." with "See your order", which opens the checkout (CHK-04), and "Check again" |
 
 **Problems shown**
 
@@ -185,7 +187,7 @@ refused (BR-CRT-04). This applies once placing orders is on.
 | The quantity is 99 | + is off |
 | More than the stock | It is saved; the row shows the stock problem and "Check out" is off |
 | The item was removed on another device | "This item is no longer in your cart." |
-| No answer | "It is not known whether your change was saved. Check the quantity below." The cart is loaded again |
+| No answer | "It is not known whether your change was saved. Check the item below." The cart is loaded again |
 | Another person signed in in the same browser | "Someone else has signed in in this browser. Nothing was changed." |
 | Two devices set the quantity | The last one counts |
 | The customer goes to another page of the site at once | The last number is still saved |
@@ -210,21 +212,23 @@ refused (BR-CRT-04). This applies once placing orders is on.
 | | |
 |---|---|
 | **Who** | The signed-in customer |
-| **Where** | Cart, one note in each row. **No page offers it yet** |
+| **Where** | Cart → "Note for the shop" in the item's row. Off: the field comes with the real checkout |
 | **Before** | The item is in the cart |
 | **After** | The note is saved with the item, and goes with the order to this item's store |
 
 **Main flow**
 1. The customer writes a note, for example: please check the expiry date.
-2. The note is saved with the item.
-3. After the order is placed, the staff of this store read it with the order. *This step needs the open checkout and the note on the store's page.*
+2. The note is saved by itself a moment after the last key, and when the customer leaves the field.
+3. After the order is placed, the staff of this store read it with the order.
 
 **Other flows**
 
 | Case | What happens |
 |---|---|
 | The note is empty, or only spaces | The note is removed |
-| More than 100 characters | It is refused; the old note stays |
+| More than 100 characters | The text stays in the field with "104 of 100 characters. Too long: this note is not saved yet." The old note stays saved, and "Check out" is off: "Shorten the note to continue." |
+| The note could not be saved | The page says so and shows the saved note again. What was typed is gone |
+| The number of pieces was changed on another device a moment before | It can be set back to the number this page shows |
 | More pieces of the item are added | The note stays |
 | The item's code belongs to another product (should not happen, BR-CAT-09) | A safety net: the note is removed, because it was written for the other product |
 
@@ -236,15 +240,11 @@ refused (BR-CRT-04). This applies once placing orders is on.
 
 **Acceptance criteria**
 1. Given an item with 3 pieces, when a note is written, then there is one note for all 3.
-2. Given a note of 100 characters, then it is saved; given 101, then it is refused.
+2. Given a note of 100 characters, then it is saved; given 101, then it is not saved and the customer cannot check out.
 3. Given notes on two items, then each item keeps its own note.
-4. *Once placing orders is on and the store's page shows notes:* given notes on items of two stores, when the order is placed, then each store sees only the notes of
+4. *Once placing orders is on:* given notes on items of two stores, when the order is placed, then each store sees only the notes of
    its own items.
 5. Given an item with a note, when one more piece is added, then the note is still there.
-
-**Open points**
-- The field on the cart page and its texts are not designed.
-- The store's order page does not show the note yet.
 
 ---
 
@@ -269,7 +269,7 @@ refused (BR-CRT-04). This applies once placing orders is on.
 | Case | What happens |
 |---|---|
 | Already removed on another device | It counts as removed; no error |
-| No answer | "It is not known whether your change was saved. Check the quantity below." The cart is loaded again |
+| No answer | "It is not known whether your change was saved. Check the item below." The cart is loaded again |
 | A quantity change is still being saved | The removal waits for it, then the item is removed |
 | Another person signed in in the same browser | "Someone else has signed in in this browser. Nothing was changed." |
 

@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) the steps 1 to 6 of M1 are built, switched off, and of M2 the services (the customer's orders and their cancel), not the pages.
+of part B (*Part B*) M1 and M2 are built, switched off; M3 to M7 are not.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -116,7 +116,8 @@ request is compared with it; a decided checkout answers with its state whatever 
 
 **Switches.** One flag opens cart-service's checkout, another one order-service's delivery quotes: oms-gateway already routes both paths. The reply
 consumers and the re-send job always run, so closing the checkout never leaves a cart locked; cart-service does not start with its checkout on and one of them off. On: connectors, order-service's listener,
-quotes, cart, web. Off: cart first, then the quotes, then the listener once no cart is `CHECKING_OUT`.
+quotes, cart, web (`VITE_REAL_CHECKOUT`, set when oms-web is built). Off: cart first, then the quotes, then the listener once no cart is `CHECKING_OUT`. The web stays on:
+its checkout then says that ordering is not open, and customers can still see and cancel their orders; without the switch they would get the demo page instead.
 
 | Milestone | Content | It shows |
 |---|---|---|
