@@ -124,8 +124,8 @@ is rejected by itself and the bowl goes back into stock. The coffee order goes o
 - The store sees the items and the notes, but not the customer's name, phone or address (BR-ORD-17).
 - After placement each order lives on its own (BR-ORD-13).
 
-State: accepting and rejecting are built, but no order arrives while placing orders is off. The store's page does not show the note yet, and the
-customer cannot see the store's decision.
+State: accepting and rejecting are built, but no order arrives while placing orders is off. The store's page does not show the note yet, and no
+page shows the customer the store's decision.
 
 ### 5.4 Delivery and cash
 
@@ -146,7 +146,7 @@ into stock. After the store has accepted, only the store can cancel, and it must
 - When a store cancels after accepting, the goods go back into stock only if it says they can be sold again (BR-ORD-09).
 - A placed order is never changed. To change it, cancel and order again (BR-ORD-11).
 
-State: not built. Whether a store must be able to cancel already at launch is open (section 9).
+State: cancelling by the customer is built, but no page offers it yet; cancelling by the store is not built. Whether a store must be able to cancel already at launch is open (section 9).
 
 ### 5.6 Deleting the shopping profile
 
@@ -173,7 +173,7 @@ flowchart LR
     delivered --> completed[Completed: cash matched]
 ```
 
-A store may also cancel after accepting. The exact statuses are in BR-ORD-06. Built, off: up to "Accepted" and "Rejected".
+A store may also cancel after accepting. The exact statuses are in BR-ORD-06. Built, off: up to "Accepted", "Rejected" and "Cancelled by the customer".
 
 ## 6. Requirements by area
 
@@ -227,8 +227,8 @@ A store may also cancel after accepting. The exact statuses are in BR-ORD-06. Bu
 | Everything is checked again when the order is placed | BR-ORD-02, BR-ORD-14 | Built, off |
 | A placed order keeps its prices, whatever the seller changes later | BR-ORD-03, BR-CAT-07 | Built, off |
 | Stores answer quickly: 5 minutes, or the order is rejected | BR-ORD-08, BR-ORD-17 | Built; no order arrives while placing orders is off |
-| Customers follow their orders, with the store's decision and the promised time | BR-FUL-02 | Not built |
-| Customers cancel before acceptance, stores after it | BR-ORD-09 | Not built |
+| Customers follow their orders, with the store's decision and the promised time | BR-FUL-02 | Built, no page |
+| Customers cancel before acceptance, stores after it | BR-ORD-09 | For customers built, no page; for stores not built |
 | A customer reports an item that is wrong, broken, missing or not as described within 3 days and gets the money back or the item again | BR-ORD-18 | Later |
 
 ### Payment and delivery
@@ -264,7 +264,7 @@ Real orders stay closed until the whole process works, not just its first half. 
 | Step | What it brings | How we see that it works | State |
 |---|---|---|---|
 | M1 | A cart becomes real orders | One order per store, and the stores can accept them | Built, off |
-| M2 | Real checkout page, the customer's orders, cancelling before acceptance | A customer does all of it in the browser | Not built |
+| M2 | Real checkout page, the customer's orders, cancelling before acceptance | A customer does all of it in the browser | The services are built, the pages are not |
 | M3 | Preparing, ready, booking the driver, following the delivery | An order reaches "delivered" | Not built |
 | M4 | Comparing the collected cash with the partner's report | An order reaches "completed" | Not built |
 | M5 | Confirmed email and forgotten password | An order without a confirmed email is refused | Not built |

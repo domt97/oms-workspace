@@ -55,7 +55,7 @@ reply for the current state (BR-INV-07).
 | Old command replayed from a DLT | decided by the header and line states; an old `ReserveStock` is also `STALE_COMMAND` |
 
 order-service's obligations (ADR 0006): a saga that sent `ReserveStock` and was not rejected ends confirmed or released, also when no reply arrives (a confirm or release is re-sent until its reply); a `StockReserved`
-for a closed saga is compensated (met by the order's state: the closing transaction already sent the release); no release while a confirm has no reply (obligation 3; decided in ADR 0007: the confirm is re-sent until a reply, and a cancel in between will wait as `release_pending`); replies to commands deduplicated by
+for a closed saga is compensated (met by the order's state: the closing transaction already sent the release); no release while a confirm has no reply (obligation 3; decided in ADR 0007: the confirm is re-sent until a reply, and the release of an order cancelled in between is sent with that reply); replies to commands deduplicated by
 the order's state, never by `causationId` (a re-sent command has a new `eventId`), `StockReservationExpired` by `eventId` (not consumed yet, open question 69).
 
 Audit note: a confirm that was applied and then cancelled with `restock` writes both a `SALE` and a `RETURN` movement

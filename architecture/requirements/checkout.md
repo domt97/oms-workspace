@@ -204,7 +204,7 @@ to two drivers.
 | Case | What happens |
 |---|---|
 | The result takes long | The page keeps asking. If the order never arrived, it is refused after about 11 minutes, or later while the order system cannot be reached, and the cart opens again. It never opens before the result is certain |
-| The stock of a placed order cannot be confirmed after all | This one order is cancelled and the customer is told that its items are no longer reserved. No page for it yet |
+| The stock of a placed order cannot be confirmed after all | This one order is cancelled and the customer is told that its items are no longer reserved: the order says so ([MYO-02](customer-orders.md)), but no page shows it yet |
 | A reason the page does not know | A general text |
 
 **Rules:** BR-CRT-04, BR-ORD-10, BR-ORD-14, BR-ORD-16
