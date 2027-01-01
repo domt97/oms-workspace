@@ -10,7 +10,7 @@ off until the launch conditions are met (ADR 0007, gate D1). Cancelling by the s
 
 | Function | Started by | State |
 |---|---|---|
-| [Show the delivery fee](#show-the-delivery-fee) | A call of a signed-in customer; no page makes it yet | Built, off |
+| [Show the delivery fee](#show-the-delivery-fee) | The checkout page | Built, off |
 | [Check and place a checkout](#check-and-place-a-checkout) | Message `PlaceCheckout` from cart-service | Built, off |
 | [Decide the checkout from the stock replies](#decide-the-checkout-from-the-stock-replies) | Replies of inventory-service | Built |
 | [End a checkout whose stock was not answered](#end-a-checkout-whose-stock-was-not-answered) | Job, every 10 s | Built |
@@ -19,8 +19,8 @@ off until the launch conditions are met (ADR 0007, gate D1). Cancelling by the s
 | [Accept an order](#accept-an-order) | The Seller Centre | Built |
 | [Reject an order](#reject-an-order) | The Seller Centre | Built |
 | [Reject an order nobody answered](#reject-an-order-nobody-answered) | Job, every 10 s | Built |
-| [Show the customer's orders](#show-the-customers-orders) | A call of a signed-in customer; no page makes it yet | Built, no page |
-| [Cancel an order](#cancel-an-order) | A call of a signed-in customer; no page makes it yet | Built, no page |
+| [Show the customer's orders](#show-the-customers-orders) | The page "My orders" | Built; the page is off |
+| [Cancel an order](#cancel-an-order) | The page of one order | Built; the page is off |
 | [Repeat a stock command](#repeat-a-stock-command) | Job, every 10 s | Built |
 | [Answer or end a checkout for the cart](#answer-or-end-a-checkout-for-the-cart) | cart-service | Built |
 | [Know who may act for a store](#know-who-may-act-for-a-store) | Message `MerchantMemberChanged` from stores-service | Built |
@@ -344,7 +344,7 @@ The order in which the switches are turned on and off, together with the cart's:
 ## Known limits
 
 - An accepted order cannot be cancelled by anybody or finished yet, and it keeps its stock as sold. Whether a store must be able to cancel at the launch: open question 94.
-- No page shows the customer what the store decided (open question 74).
+- The customer gets no message about the store's decision; the order page shows it (open question 74).
 - Customers' reads share their database connections with the stores' calls (open question 92).
 - Members of a suspended merchant can still accept and reject (Q35).
 - Nothing raises an alarm: the numbers are there (`/actuator/metrics` on port 9068), but nobody collects them (open question 70).

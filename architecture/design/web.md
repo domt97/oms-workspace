@@ -17,7 +17,7 @@ flowchart LR
     adapters -->|import file only| s3[(S3)]
 ```
 
-- **A page never calls the server itself.** It asks a port, for example `CartPort`. Which adapter answers is decided in one file, `app/services.ts`. So a temporary adapter, such as the demo checkout, is replaced in the adapters; the page only loses its demo texts.
+- **A page never calls the server itself.** It asks a port, for example `CartPort`. Which adapter answers is decided in one file, `app/services.ts`. So a temporary adapter, such as the product list put together in the browser, can be replaced without touching a page.
 - **The two parts never use each other's pages.** `npm run lint:arch` checks these borders, also as a test.
 - **`shared/`** holds what both parts use: the router, the hooks for loading, the buttons and fields, the account forms.
 - **The names of the server stay in the adapters.** A mapper there turns an answer into the page's own model.
@@ -32,7 +32,7 @@ flowchart LR
 | 401 asks first | `/auth/me` tells who is signed in now. The same person: the call is sent once more. Somebody else: it is not sent, and their own pages open. Nobody: the sign-in form covers a page that needs the sign-in, and what was typed stays | `domain/auth.ts`, `adapters/http/client.ts` |
 | 503 is never "signed out" | "Try again"; nothing is closed | `domain/auth.ts` |
 | A change without an answer is "not known" | The page never says "failed" when it may have worked. It offers to send it again where that is safe, or says to check first | `AppError.outcomeUnknown` in `domain/errors.ts` |
-| Nobody sees another person's data | Profile and cart answers name their customer; the page compares. Changes carry `X-Expected-User` | `adapters/http/ownData.ts` |
+| Nobody sees another person's data | Answers about the profile, the cart, a checkout and the customer's orders name their customer; the page compares. Changes carry `X-Expected-User` | `adapters/http/ownData.ts` |
 | Nothing personal is kept in the browser | No token, password, username, name, phone number, address or invitation code in storage, a web address or the console. Only the user id is kept, with the demo orders | web §7 |
 | The server's error texts | A text of a 4xx answer is shown, one of a 5xx never; then a general text with the request id | `adapters/http/client.ts` |
 | Every page has four states | Loading, empty, error, and "some of it could not be loaded" | web §6 |
@@ -45,8 +45,8 @@ Details: web §6.1 and §6.5. The page knows only the user id and the username, 
 
 - **Several tabs** tell each other when somebody signs in, signs out or changes the password (`BroadcastChannel`). No personal data is sent.
 - **An ended session** covers a page that needs the sign-in with the sign-in form. When the same person signs in again, they go on where they were. Another person starts with an empty page.
-- **Activity:** in the storefront a click, a key or scrolling asks `/auth/me`, at most every 5 minutes. A page nobody uses lets the session end. An open orders page of a store is the exception: it asks for new orders every 15 s and keeps
-  the session alive, up to 10 hours.
+- **Activity:** in the storefront a click, a key or scrolling asks `/auth/me`, at most every 5 minutes. A page nobody uses lets the session end. Pages that ask for news are the exception, because each question keeps
+  the session alive: a store's orders page (up to 10 hours), a customer's page with an order that waits for the store (at most 10 minutes each time it is opened or shown again) and the checkout while an order is being placed.
 
 Tests: `adapters/auth.test.ts`, `domain/auth.test.ts`, `shared/lib/activity.test.ts`. The server's side: [sign-in-and-gateway.md](sign-in-and-gateway.md).
 
@@ -62,8 +62,12 @@ Tests: `adapters/auth.test.ts`, `domain/auth.test.ts`, `shared/lib/activity.test
 | [CART-01](../requirements/cart.md): add an item | `product/ProductPage.tsx` | `CartPort` → cart-service | One key for each add; after a lost answer the next press sends the same key (see the example above) |
 | [CART-02, CART-03, CART-05](../requirements/cart.md): the cart | `cart/CartPage.tsx`, `cart/useCart.ts` | `CartPort` → cart-service | See *The cart page* |
 | [CART-06](../requirements/cart.md): the number on the icon | `StorefrontApp.tsx` | `CartPort` → cart-service | See *The cart page* |
-| [CHK-01, CHK-03](../requirements/checkout.md): checkout | `checkout/CheckoutPage.tsx` | `CartPort` → cart-service, `ProfilePort` → customer-service (fills in name and phone number), `OrderPort` → **the browser itself** | **Demo.** It empties the real cart and then writes demo orders into the browser. No store gets an order |
-| [MYO-01](../requirements/customer-orders.md): my orders | `orders/OrdersPage.tsx` | `OrderPort` → **the browser itself** | **Demo.** Shows only these demo orders |
+| [CART-04](../requirements/cart.md): a note on an item | `cart/CartPage.tsx` | `CartPort` → cart-service | Off. See *The cart page* |
+| [CHK-01 to CHK-04](../requirements/checkout.md): checkout | `checkout/RealCheckoutPage.tsx`, `checkout/CheckoutForm.tsx` | `CheckoutPort` → cart-service, order-service (the delivery fee); `CartPort` → cart-service; `ProfilePort` → customer-service (fills in name and phone number) | Off. See *The checkout page* |
+| [MYO-01 to MYO-03](../requirements/customer-orders.md): my orders | `orders/CustomerOrdersPage.tsx`, `orders/CustomerOrderPage.tsx` | `CustomerOrderPort` → order-service | Off. See *The customer's orders* |
+| The demo instead of the real checkout and orders | `checkout/CheckoutPage.tsx`, `orders/OrdersPage.tsx` | `OrderPort` → **the browser itself** | It empties the real cart and then writes demo orders into the browser. No store gets an order |
+
+One switch, `VITE_REAL_CHECKOUT`, decides between the real pages and the demo when oms-web is built.
 
 ### The product list
 
@@ -86,8 +90,36 @@ Details: web §6.6.
 - **The number on the cart icon** comes with every answer of the cart. A version tells which answer is newer, so a late answer never brings back an old number.
 - **A change without an answer:** the page says that it is not known and loads the cart again. Leaving the page sends a number that still waits.
 - **Another tab or device** changed the cart: the page sees it when the tab is shown again and loads the cart.
+- **The note** is sent 1 s after the last key, and when the field is left. One that is too long is not sent, and "Check out" waits until it is shorter. The server always wants the number of pieces with the note, so
+  a note can write back a number that another device has just changed and this page has not loaded yet.
+- **While an order is being placed** everything in the cart is locked, and the page links to the checkout.
 
 Tests: `domain/cart.test.ts`, `adapters/cart.test.ts`, `shared/lib/latest.test.ts`. The server's side: [cart.md](cart.md).
+
+### The checkout page
+
+Details: web §6.8.
+
+1. **What to show.** The page reads the newest checkout first and then the cart. An order that is being placed is always shown. The result of the last one is shown while it is news: a refusal until the cart is changed, a placed
+   order until there is a new cart. Otherwise the form opens.
+2. **The fee** is asked for when a field is left or the province is chosen, one call at a time, and shown only for exactly the address in the form. Nothing is sent without a fee for every store, or when a fee came less than half a second before the press, because nobody has read it then.
+3. **Placing** sends the cart's version and the fingerprint of its prices, so an order never has prices the page did not show, except for a change in the last seconds.
+4. **Waiting.** The page asks every 2 s, after 10 s every 5 s, after 2 minutes every 15 s, and not in a hidden tab.
+5. **No clear answer** to "Place order": the form is closed and the server is asked. An order it finds is shown. "No order" counts only when it was asked 10 s after the failure, because the lost request may still be running. A second try is safe even then: the version of the cart
+   is the key, so it counts once.
+
+*Example: Lan presses "Place order" and her train enters a tunnel. The page says "We are checking whether your order was placed…". Back in the light it finds the order and shows its number; had there been none, the form would open again with everything she typed.*
+
+Tests: `domain/checkout.test.ts`, `domain/checkoutStage.test.ts`, `features/storefront/checkout/deliveryQuotes.test.ts`, `adapters/checkout.test.ts`. The server's side: [cart.md](cart.md#start-a-checkout), [orders.md](orders.md#show-the-delivery-fee).
+
+### The customer's orders
+
+Details: web §6.7.
+
+- **While an order waits for the store** the list and the order page read again every 15 s, for at most 10 minutes after the page was opened or shown again, and not in a hidden tab. A button reads at any time.
+- **Cancel** is sent after one question. After a refusal or a lost answer the page reads the order and says what became of it: cancelled, too late, already rejected, or not known.
+
+Tests: `domain/customerOrder.test.ts`, `adapters/customerOrders.test.ts`, `shared/lib/watcher.test.ts`. The server's side: [orders.md](orders.md#show-the-customers-orders).
 
 ## Seller Centre
 
@@ -142,9 +174,9 @@ Tests: `domain/storeOrder.test.ts`, `adapters/storeOrders.test.ts`, `shared/lib/
 | Redis | Everything that needs the sign-in says "try again" at once; nobody is shown as signed out. The storefront can be read |
 | stores-service | No shops and products, also in the Seller Centre, so no stock page can be opened. A store's orders can still be answered. Nothing can be added to a cart |
 | inventory-service | The product page says "Stock unavailable"; buying is not blocked by it. An open stock page keeps the last numbers; a newly opened one says that it could not read the stock |
-| cart-service | The cart cannot be loaded or changed. The icon keeps the last number, or shows none after a reload |
-| customer-service | Signing in goes on without the profile form |
-| order-service | Only the store's orders page: the last list stays and says that it may be old |
+| cart-service | The cart cannot be loaded or changed. The icon keeps the last number, or shows none after a reload. The checkout page cannot open; while an order is being placed it says "No answer right now" and goes on asking |
+| customer-service | Signing in goes on without the profile form. At the checkout name and phone stay empty |
+| order-service | The store's orders page and the customer's orders keep what they show and say that it may be old. The checkout shows no delivery fee, so nothing can be ordered; an order that is being placed goes on waiting |
 
 ## Settings that matter
 
@@ -152,6 +184,7 @@ Tests: `domain/storeOrder.test.ts`, `adapters/storeOrders.test.ts`, `shared/lib/
 |---|---|---|
 | `VITE_STOREFRONT_SHOPS_URL` | the file in the app | Where the list of featured shops is |
 | `VITE_STOREFRONT_DEMO` | on in development, off in a build | The storefront also shows stores opened in this browser. Off everywhere people share |
+| `VITE_REAL_CHECKOUT` | off | The real checkout, the customer's real orders and the field for a note, instead of the demo. Turned on last, after the switches of the services ([ADR 0011](../adr/0011-cart-service.md), *Switches*) |
 | `VITE_HTTP_TIMEOUT_MS` | 15 s | How long a call waits; the import (60 s), the upload (120 s) and a password change (30 s) have their own |
 
 In a real environment the app and the gateway must have one address: `/v1/` and `/auth/` go to the gateway, the app's own files are served as they are, and any other path is answered with `index.html`.
@@ -160,8 +193,7 @@ In a real environment the app and the gateway must have one address: `/v1/` and 
 
 ## Known limits
 
-- The checkout and the customer's orders are a demo ([checkout.md](../requirements/checkout.md)).
-- The cart has no field for the note on an item (CART-04), and the store's page does not show one. The note on the demo checkout goes nowhere.
+- While `VITE_REAL_CHECKOUT` is off, the checkout and the customer's orders are a demo ([checkout.md](../requirements/checkout.md)). The note on the demo checkout goes nowhere.
 - The storefront uses four reads of the Seller Centre's endpoints without a sign-in. Changing their path, sign-in or page size breaks it ([integration.md](../integration.md#front-end-consumers), web §4.3).
 - The storefront reads the exact stock numbers and hides them only on the page (open question 34).
 - "Open now" does not know closures.

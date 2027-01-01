@@ -2,8 +2,8 @@
 
 Status: **partly built** (ADR 0007). order-service consumes `PlaceCheckout` (listener off until the go-live gates, D1),
 answers every pre-reserve failure with `CheckoutRejected`, places a passing checkout, runs the stock saga to
-`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` is built and called by cart-service's job; its delivery quotes (off) are built. cart-service's side is built too, its checkout off (ADR 0011, part B). oms-web calls neither yet. A placement checks the shown fee and keeps it on the order. Not built: the real checkout
-in the web, with the note per item (BR-CRT-09; order-service stores it and returns it to the store), the pages for the customer's own orders and their cancel (both built in order-service), and everything after `ACCEPTED`: the store's cancel, "Preparing" and "Ready", the delivery and its cash
+`CONFIRMED` and then lets the store accept or reject (auto-accept, the 5-minute deadline job). Its `by-key/expire` is built and called by cart-service's job; its delivery quotes (off) are built. cart-service's side is built too, its checkout off (ADR 0011, part B). A placement checks the shown fee and keeps it on the order. The pages of oms-web, for the
+checkout with the note per item (BR-CRT-09) and for the customer's own orders and their cancel, are built and off too (`VITE_REAL_CHECKOUT`). Not built: everything after `ACCEPTED`: the store's cancel, "Preparing" and "Ready", the delivery and its cash
 reconciliation. All of it comes before real orders open (ADR 0007, D1).
 Inventory's side is built (ADR 0006, `order-stock-reservation.md`). Rules: BR-CRT-03/04/08/09, BR-ORD-01..05, 08, 09, 10,
 14..17, BR-MER-05, BR-STO-04/05/07/08, BR-PRC-01/03, BR-FUL-03.

@@ -1,6 +1,6 @@
 # Flow: Cart (add, view, close)
 
-Status: **built** (ADR 0011, part A). cart-service's side of part B, the checkout, is built too, but switched off. The checkout page of oms-web is a demo that empties this cart; the real one:
+Status: **built** (ADR 0011, part A). cart-service's side of part B, the checkout, is built too, but switched off. Until it is opened, the checkout page of oms-web is a demo that empties this cart; the real one:
 `checkout-placement.md`. Rules: BR-CRT-01..09, BR-USR-02, BR-CAT-04.
 
 ## Add an item and open the cart

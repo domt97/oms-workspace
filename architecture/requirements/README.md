@@ -14,8 +14,8 @@ How each function of the marketplace works, for business, design and test. The n
 | Rules | Ids in [business-rules.md](../business-rules.md). That file decides; when a text here disagrees, it is wrong here |
 | Acceptance criteria | What a tester checks |
 
-**States:** *Built*; *Built, off* (works, but closed until the launch conditions are met); *Built, no page* (works, but no page offers it yet); *Demo* (the page exists but
-does nothing real); *Not built*. Of a function that is not built only what is decided is described; what is missing is listed under *Open points*.
+**States:** *Built*; *Built, off* (works, but closed until the launch conditions are met); *Built, no page* (works, but no page offers it yet);
+*Not built*. Of a function that is not built only what is decided is described; what is missing is listed under *Open points*.
 
 Texts in quotation marks are the exact words on the page; numbers, names and prices in them are examples. The pages are in English today.
 

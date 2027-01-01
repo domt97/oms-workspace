@@ -116,7 +116,7 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
   status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). The customer's view of their
-  orders, with the store's decision, is part of the gate too (built in order-service; its pages are not: ADR 0011, open question 74). cart-service is built in two
+  orders, with the store's decision, is part of the gate too (built, its pages in oms-web too, switched off: ADR 0011). cart-service is built in two
   parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Price check (decided 2026-12-25):* cart-service refuses a checkout while a price differs from the one shown or cannot be read
   (BR-CRT-08).

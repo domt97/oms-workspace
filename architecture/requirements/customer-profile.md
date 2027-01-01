@@ -18,7 +18,7 @@ The name and phone number of the person who usually receives the orders. The pro
 | **Who** | The signed-in customer, only their own profile |
 | **Where** | Storefront → account page → "Your details"; also right after signing in, as long as there is no profile |
 | **Before** | The customer is signed in |
-| **After** | The profile is saved and fills in the recipient at the checkout (its page is a demo today, CHK-01) |
+| **After** | The profile is saved and fills in the recipient at the checkout (CHK-01) |
 
 **Main flow**
 1. The customer types name and phone number and presses **Save**.
@@ -97,4 +97,4 @@ The number is not checked by a message or call. The page says so.
 3. *Once placing orders is on:* given an order placed before, then it keeps its own name, phone and address.
 
 **Open points**
-- Decided but not built: the cart is deleted together with the profile. It comes with the real checkout; the text of the page changes with it.
+- Decided but not built: the cart is deleted together with the profile. It comes before real orders are opened (milestone M6, [ADR 0011](../adr/0011-cart-service.md)); the text of the page changes with it.

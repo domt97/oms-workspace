@@ -96,7 +96,7 @@ There is no switch.
 
 ## Known limits
 
-- Deleting the profile does not delete the cart yet (BR-USR-18); it comes with the real checkout.
+- Deleting the profile does not delete the cart yet (BR-USR-18); it comes before real orders open ([ADR 0011](../adr/0011-cart-service.md), M6).
 - The phone number is not checked by a message or a call (BR-USR-15).
 - The database's own logs can still hold a name or a number (open question 71).
 - order-service has the same rule for the name of the recipient. A change of one must be made in the other too.

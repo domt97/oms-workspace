@@ -14,7 +14,7 @@ other services, except order-service's `QuoteReasonMapper` and `CurrencyRules`, 
 Start by reading `architecture/generated/cart-service.md` (extracted from code), `repos/cart-service/CLAUDE.md`, ADR 0011
 (`architecture/adr/0011-cart-service.md`), the rules BR-CRT-01..09, BR-USR-02, BR-CAT-04 and BR-ORD-04 (grep them in
 `architecture/business-rules.md`), *REST — cart-service* in `architecture/integration.md` and `architecture/flows/cart.md`. Then verify in code; code wins over docs.
-Say plainly which parts of the ADR exist in code and which do not: cart-service's side of the checkout (part B) does, switched off (`CHECKOUT_ENABLED`); the web's side and deleting the cart with the profile (K4) do not.
+Say plainly which parts of the ADR exist in code and which do not: both sides of the checkout (part B) do, switched off (`CHECKOUT_ENABLED` in cart-service, `VITE_REAL_CHECKOUT` in oms-web); deleting the cart with the profile (K4) does not.
 
 Answer the caller's question with:
 - How the change keeps the customer from the token only, and every statement on `customer_id` or on a cart read that way

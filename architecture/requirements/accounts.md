@@ -137,7 +137,8 @@ No email address and no phone number is asked for. The page warns: "Keep the pas
 **Main flow**
 1. In the storefront every click, key and scroll counts as activity. In the Seller Centre only what loads or saves data counts, and coming back to the tab; typing a long
    text without saving does not.
-2. After 30 minutes without activity the sign-in ends. In the storefront it can end up to 5 minutes earlier.
+2. After 30 minutes without activity the sign-in ends. In the storefront it can end up to 5 minutes earlier. Pages that ask for news by themselves keep it alive: a store's orders page as long as it is open, and, once the real checkout is opened,
+   a customer's page with an order that waits for the store (at most 10 minutes each time it is opened or shown again) and the checkout while an order is being placed.
 3. An open page that needs the sign-in says "Your session has ended. Sign in again to go on where you were."
 4. When the same person signs in again, the page is as it was, with what was typed.
 
@@ -152,7 +153,7 @@ No email address and no phone number is asked for. The page warns: "Keep the pas
 **Rules:** BR-USR-17
 
 **Acceptance criteria**
-1. Given 31 minutes without activity, when the person opens their cart, then they must sign in again.
+1. Given 31 minutes without activity and no open page that asks for news, when the person opens their cart, then they must sign in again.
 2. Given a person who works without a break, then after 10 hours they must sign in again.
 3. Given a half-filled form when the sign-in ends, when the same person signs in again on that page, then the form still has the text.
 
