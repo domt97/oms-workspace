@@ -100,13 +100,15 @@ Tests: `domain/cart.test.ts`, `adapters/cart.test.ts`, `shared/lib/latest.test.t
 
 Details: web §6.8.
 
-1. **What to show.** The page reads the newest checkout first and then the cart. An order that is being placed is always shown. The result of the last one is shown while it is news: a refusal until the cart is changed, a placed
+1. **What to show.** The page reads the newest checkout first and then the cart. An order that is being placed is always shown. The result of the last one is shown while it is news: a refusal until the cart is changed (and, while the page stays open, not again once it has said something newer), a placed
    order until there is a new cart. Otherwise the form opens.
 2. **The fee** is asked for when a field is left or the province is chosen, one call at a time, and shown only for exactly the address in the form. Nothing is sent without a fee for every store, or when a fee came less than half a second before the press, because nobody has read it then.
 3. **Placing** sends the cart's version and the fingerprint of its prices, so an order never has prices the page did not show, except for a change in the last seconds.
 4. **Waiting.** The page asks every 2 s, after 10 s every 5 s, after 2 minutes every 15 s, and not in a hidden tab.
 5. **No clear answer** to "Place order": the form is closed and the server is asked. An order it finds is shown. "No order" counts only when it was asked 10 s after the failure, because the lost request may still be running. A second try is safe even then: the version of the cart
    is the key, so it counts once.
+6. **How old the result is.** "The shop answers within 5 minutes" is shown only when this page saw the order being placed at most a minute before the result, or its own request was answered at once with the placed order, and then only for
+   4 minutes. In every other case the order may be old or its age is not known, and the text is "Your last order was placed".
 
 *Example: Lan presses "Place order" and her train enters a tunnel. The page says "We are checking whether your order was placed…". Back in the light it finds the order and shows its number; had there been none, the form would open again with everything she typed.*
 
