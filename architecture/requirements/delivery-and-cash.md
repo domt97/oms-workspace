@@ -34,6 +34,9 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 - One booking per order. A checkout with three stores has three bookings and three drivers may come (BR-FUL-01).
 - The driver is booked at acceptance, not when the goods are ready: driving and preparing happen at the same time (BR-FUL-03).
 - The partner gets the amount to collect, which is the total of the order (BR-PAY-04).
+- While the partner cannot be reached, the system tries again without an end. From the third try the store sees "No driver yet" and may cancel (ORD-05).
+- When the partner refuses for good, nobody tries again and the store is told to cancel. The platform gets an alert in both cases.
+- When the store cancels, the booking is cancelled too (BR-ORD-09).
 
 **Rules:** BR-FUL-01, BR-FUL-03, BR-PAY-04
 
@@ -43,8 +46,6 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 3. Given a rejected order, then there is no booking.
 
 **Open points**
-- What happens when the partner has no driver or cannot be reached: how long we try, and who is told.
-- What happens to the booking when the store cancels after accepting.
 - Who pays when the partner charges another fee than the one on the order. The customer pays only the fee they saw (BR-PRC-03).
 
 ---
@@ -73,11 +74,11 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 1. Given an order that is ready, when the partner reports "picked up", then it is on its way.
 2. Given the same message arrives twice, then nothing changes the second time.
 3. Given the messages "delivered" and "picked up" arrive in the wrong order, then the order stays delivered.
+4. Given an accepted order that nobody marked as ready, when the partner reports "picked up", then it is on its way.
 
 **Open points**
-- What happens when the driver picks up an order that the store has not marked as ready.
-- What the store sees about the driver.
-- How long we wait for a message before somebody looks into it.
+- What else the store sees about the driver.
+- How long we wait for a message before somebody looks into it, and who ends such an order (open question 98).
 
 ---
 
@@ -95,6 +96,7 @@ The delivery fee before ordering is [CHK-02](checkout.md) (built, off; the simul
 **Decided so far**
 - The pieces do **not** go back into the stock by themselves, because nobody knows in which state they come back. The store looks at them, and an owner or
   manager enters what can be sold again ([STK-02](stock.md)) (BR-ORD-09, BR-USR-06).
+- This holds too when it failed before the driver had the goods. The store is then told that they are still there.
 - The order cannot be delivered a second time: it has ended (BR-ORD-06). The customer orders again.
 
 **Rules:** BR-FUL-03, BR-ORD-06, BR-ORD-09

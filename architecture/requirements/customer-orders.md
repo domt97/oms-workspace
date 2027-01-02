@@ -26,7 +26,7 @@ browser. No shop has received them." The pages below are opened together with th
 | "Delivered" too | Completed: the cash was compared with the partner's report. Nothing changes for the customer | No |
 | "Rejected" | The store said no, or did not answer in 5 minutes | – |
 | "Cancelled" | By the customer, by the store, or by the marketplace when the stock could not be confirmed | – |
-| "Not delivered" | The driver could not hand it over | – |
+| "Not delivered" | The delivery failed, before or after the driver had the goods | – |
 
 ---
 

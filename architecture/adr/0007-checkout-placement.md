@@ -1,8 +1,8 @@
 # ADR 0007 — Checkout placement: PlaceCheckout over Kafka, unlock by tombstone, confirm re-send
 
-Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), 2026-12-26 (one quote per fee shown), and 2027-01-01 (the customer's cancel). Built in order-service: intake (pre-reserve
+Status: Accepted (2026-11-15), amended 2026-11-22 (*Amendments* below), 2026-11-29 (D1 gate, ADR 0008), 2026-12-24 (D1 gate, ADR 0010), 2026-12-25 (D1 gate: delivery; a price check and item notes), 2026-12-26 (one quote per fee shown), 2027-01-01 (the customer's cancel), and 2027-01-02 (D1 gate: the store's cancel; the steps after `ACCEPTED`). Built in order-service: intake (pre-reserve
 checks, stored rejections) and placement with the stock saga, the reserve timeout and the confirm/release re-send, and
-the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement, the customer's orders and their cancel. Built in cart-service (ADR 0011, part B): the endpoint that starts a checkout (off), the replies and the job that re-sends and expires. Not built: the store's cancel,
+the store's accept/reject with its deadline job, `by-key/expire`, the delivery quotes (off) and the fee check at placement, the customer's orders and their cancel. Built in cart-service (ADR 0011, part B): the endpoint that starts a checkout (off), the replies and the job that re-sends and expires. Not built: the steps after `ACCEPTED`, the store's cancel,
 delivery (Cart + Order MVP, roadmap phase 1). Rules: BR-CRT-01..09, BR-ORD-01..17, BR-STO-04/05/07/08, BR-FUL-01..03, BR-PRC-01/03, BR-PAY-01/03/04,
 BR-MER-05. Flow: `flows/checkout-placement.md`; stock side: ADR 0006 and `flows/order-stock-reservation.md`.
 
@@ -115,7 +115,8 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
   sign-in, scoped inventory paths) are built (D1). Since 2026-12-24 the gate also needs customer accounts and the
   confirmed email (ADR 0010, parts 1 and 2). Since 2026-12-25 an order must also be able to reach
   `DELIVERED` first (Q44): the store's actions for `PREPARING` and `READY`, the booking with the mock partner and its
-  status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). The customer's view of their
+  status callbacks (BR-FUL-03), and the reconciliation of the collected cash (BR-PAY-04). Since 2027-01-02
+  the gate also needs the store's cancel of an accepted order until the pick-up (BR-ORD-09). The customer's view of their
   orders, with the store's decision, is part of the gate too (built, its pages in oms-web too, switched off: ADR 0011). cart-service is built in two
   parts: the cart first, its checkout behind this gate (ADR 0011).
 - *Price check (decided 2026-12-25):* cart-service refuses a checkout while a price differs from the one shown or cannot be read
@@ -161,8 +162,18 @@ its order header (ADR 0006). The store sees the order only after `StockReservati
 - *Deadline job:* one order per transaction, SKIP LOCKED, **no startup grace** (Q-G): an order whose confirm reply is
   still queued is `CONFIRM_SENT`, which the job does not read. A failing order is retried on the next run and not
   deferred, since moving its deadline would reopen the window.
-- *Not yet:* no `OrderAccepted` / `OrderRejected` event until a consumer needs one (Q-C). The store's cancel of an accepted
-  order (not built) must decide what happens to `decided_at`, because the order update keeps a stored value when none is passed.
+- *Not yet:* no `OrderAccepted` / `OrderRejected` event until a consumer needs one (Q-C).
+
+**After `ACCEPTED` (decided 2027-01-02; not built).** Rules: BR-ORD-06, BR-ORD-09, BR-FUL-03.
+- *Booking:* the transaction that accepts an order, by staff or automatically, also writes its row in `deliveries` (one per order, with the cash to collect). A job calls the partner outside any
+  transaction; the order id is the partner's idempotency key, and a lease keeps two instances from calling at once. An unreachable partner is tried again without an end, a refusal is final. The job also adds the row of an
+  order that an older instance accepted without one.
+- *The partner's contract:* a booking sent twice is one booking; a cancel of an unknown order is done; a booking that arrives after a cancel of the same order is refused.
+- *Reports* (picked up, delivered, failed) are each decided at once under the order's row lock; none is parked. The store's cancel takes the same lock, so either the cancel is first and a later report raises an alert, or the
+  pick-up is first and the cancel is refused. The first final report counts, a contradicting one raises an alert. The history names the partner as the actor (`PARTNER`), without a user. The cash reported with "delivered" is always kept, because a driver holds it.
+- *The store's cancel:* `CANCELLED`, a Release with the store's `restock`, the daily slot back and the booking cancelled, in one transaction. `decided_at` and `accepted_at` keep their values: the store did accept.
+- *A failed delivery:* `DELIVERY_FAILED` and a Release with `restock = false`. Its daily slot stays used (BR-STO-07).
+- *Lock order:* checkout → orders → deliveries → counters. The job locks only the delivery row, except when it adds a missing one (the order first, skipping locked ones).
 
 **Timeouts are database rows.** Reserve, confirm, accept (5 minutes, BR-ORD-08), booking retries and checkout expiry
 are due-time columns read by `@Scheduled` jobs with `SELECT … FOR UPDATE SKIP LOCKED LIMIT n` and a guarded `UPDATE …
@@ -185,7 +196,7 @@ registered; dead-letter topics are created by the consuming service (open questi
   exposed publicly (`sa-multitenancy-security`).
 - A confirm or a release can be re-sent many times; inventory is idempotent for both (ADR 0006). Because no
   release is sent while a confirm has no reply (obligation 3), a release never overtakes a confirm.
-- Stuck states are visible only through alerts (carts `CHECKING_OUT`; the saga state `CONFIRM_SENT` and the booking
-  state `BOOKING_FAILED`, which are not order statuses of BR-ORD-06); the services need metrics before production.
+- Stuck states are visible only through alerts (carts `CHECKING_OUT`; the saga state `CONFIRM_SENT` and a booking
+  without a driver, which are not order statuses of BR-ORD-06); the services need metrics before production.
 - cart-service computes the BR-CRT-03 flags when the cart is read (from stores-service and stock status) and refuses
   checkout while a line is flagged; oms-web only displays them. order-service's per-line reasons stay the final check.

@@ -143,10 +143,10 @@ State: the delivery fee is built, off. The rest is not built.
 *Lan changes her mind two minutes after ordering. The store has not accepted yet, so she cancels the order herself and the goods go back
 into stock. After the store has accepted, only the store can cancel, and it must give a reason.*
 
-- When a store cancels after accepting, the goods go back into stock only if it says they can be sold again (BR-ORD-09).
+- A store may cancel after accepting, until the driver has the goods. They go back into stock only if it says they can be sold again (BR-ORD-09).
 - A placed order is never changed. To change it, cancel and order again (BR-ORD-11).
 
-State: cancelling by the customer is built, off; cancelling by the store is not built. Whether a store must be able to cancel already at launch is open (section 9).
+State: cancelling by the customer is built, off; cancelling by the store is not built. It is needed before real orders open.
 
 ### 5.6 Deleting the shopping profile
 
@@ -173,7 +173,7 @@ flowchart LR
     delivered --> completed[Completed: cash matched]
 ```
 
-A store may also cancel after accepting. The exact statuses are in BR-ORD-06. Built, off: up to "Accepted", "Rejected" and "Cancelled by the customer".
+A store may also cancel after accepting, until the driver has the goods, and may skip "Being prepared". The exact statuses are in BR-ORD-06. Built, off: up to "Accepted", "Rejected" and "Cancelled by the customer".
 
 ## 6. Requirements by area
 
@@ -265,7 +265,7 @@ Real orders stay closed until the whole process works, not just its first half. 
 |---|---|---|---|
 | M1 | A cart becomes real orders | One order per store, and the stores can accept them | Built, off |
 | M2 | Real checkout page, the customer's orders, cancelling before acceptance | A customer does all of it in the browser | Built, off |
-| M3 | Preparing, ready, booking the driver, following the delivery | An order reaches "delivered" | Not built |
+| M3 | Preparing, ready, booking the driver, following the delivery, the store's cancel | An order reaches "delivered" | Not built |
 | M4 | Comparing the collected cash with the partner's report | An order reaches "completed" | Not built |
 | M5 | Confirmed email and forgotten password | An order without a confirmed email is refused | Not built |
 | M6 | Deleting the profile also deletes the cart | The cart is empty afterwards | Not built |
@@ -292,7 +292,6 @@ The product owner decides these. The proposals are not decisions.
 |---|---|---|
 | May real customers order while delivery is only simulated? | Nobody would bring the goods | No: connect a real delivery partner first |
 | What are the targets: merchants, orders per day, launch date? | Without them nobody can say whether the system is fast or large enough | Set them before M7 |
-| May a store cancel an accepted order already at launch? (open question 94) | Without it we correct such an order by hand | Decide before M3 |
 | May two accounts use the same email address? (open question 77) | It decides how a forgotten password works | Decide before M5 |
 | How long do orders keep name, phone, address and notes? (open question 59) | Privacy, and the law | Decide before M7, with the lawyer |
 | What may a suspended merchant still do? (Q35) | Sign in, see data, get paid | Look but not change; open orders finish; payouts wait |

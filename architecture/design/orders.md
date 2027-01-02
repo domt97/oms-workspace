@@ -343,7 +343,7 @@ The order in which the switches are turned on and off, together with the cart's:
 
 ## Known limits
 
-- An accepted order cannot be cancelled by anybody or finished yet, and it keeps its stock as sold. Whether a store must be able to cancel at the launch: open question 94.
+- An accepted order cannot be cancelled by anybody or finished yet, and it keeps its stock as sold. The next steps are decided and not built (ADR 0007, *After `ACCEPTED`*).
 - The customer gets no message about the store's decision; the order page shows it (open question 74).
 - Customers' reads share their database connections with the stores' calls (open question 92).
 - Members of a suspended merchant can still accept and reject (Q35).

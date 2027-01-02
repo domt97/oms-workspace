@@ -1,7 +1,7 @@
 # ADR 0011 — The cart lives in cart-service, without the real checkout at first
 
 Status: Accepted (2026-12-25; decisions K1–K5 confirmed by the product owner). Part A is built (steps 1 to 8 of the *Rollout*);
-of part B (*Part B*) M1 and M2 are built, switched off; M3 to M7 are not.
+of part B (*Part B*) M1 and M2 are built, switched off; M3 to M7 are not. Amended 2027-01-02: M3 includes the store's cancel.
 Builds on ADR 0007 (checkout placement) and ADR 0010 (customer accounts), and changes one line of ADR 0010 (K3). Rules:
 BR-CRT-01..09, BR-USR-02, 18, BR-CAT-04. Flow: `flows/cart.md`. Contract: `integration.md`, *REST — cart-service*.
 
@@ -123,7 +123,7 @@ its checkout then says that ordering is not open, and customers can still see an
 |---|---|---|
 | M1 | The checkout between cart-, order- and stores-service (steps below) | a cart becomes one order per store, and the stores can accept them |
 | M2 | order-service: the customer's orders, cancel before `ACCEPTED`. oms-web: real form, notes, outcome, orders | the shopper does it in the browser |
-| M3 | "Preparing" and "Ready", the store lists that show these and cancelled orders, the booking with the mock partner and its events, the Seller Centre's actions | an order reaches `DELIVERED` |
+| M3 | "Preparing" and "Ready", the store lists that show these and cancelled orders, the booking with the mock partner and its events, the store's cancel until the pick-up, the Seller Centre's actions | an order reaches `DELIVERED` |
 | M4 | The settlement report (BR-PAY-04) | an order reaches `COMPLETED` |
 | M5 | The confirmed email and "forgot password" (ADR 0010, part 2) | a checkout without a confirmed email is refused |
 | M6 | customer-service's first event, `CustomerProfileDeleted`; cart-service deletes the cart (K4) | deleting the profile empties the cart |

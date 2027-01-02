@@ -19,6 +19,7 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 |---|---|---|---|
 | Orders of which stores | All stores of the merchant | The assigned stores | The assigned stores |
 | See, accept, reject | Yes | Yes | Yes |
+| Prepare, mark ready, cancel (not built) | Yes | Yes | Yes |
 | Correct the stock afterwards | Yes | Yes | No, only look |
 
 ---
@@ -187,10 +188,12 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 
 **Decided so far**
 - The order of the steps: accepted → being prepared → ready → handed to the driver.
+- "Being prepared" may be skipped: accepted → ready.
+- When the driver takes the goods and nobody pressed "ready", the order is on its way all the same.
 - Every step records who did it and when.
 - "Being prepared" and "ready" must be built before real orders open.
 - The driver is booked already when the order is accepted, not when it is ready.
-- The customer sees the promised time, and a new one when the store is late.
+- The customer sees the promised time. Telling a later one is not part of the go-live (open question 74).
 
 **Rules:** BR-ORD-06, BR-FUL-01, BR-FUL-02, BR-FUL-03
 
@@ -199,8 +202,7 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 2. Given an order that is not accepted, then it cannot be marked.
 
 **Open points**
-- May a store go from accepted straight to ready?
-- How does the store enter a later time when it is late? It is in none of the planned steps yet (open question 74).
+- How does the store enter a later time when it is late? (open question 74)
 - Pages, tabs and texts are not designed.
 
 ---
@@ -211,15 +213,17 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 
 | | |
 |---|---|
-| **Who** | The store. Which roles is an open point |
+| **Who** | Owner, manager, staff of this store |
 | **Where** | **Not built** |
-| **Before** | The order is accepted |
-| **After** | The order is cancelled with a reason. The goods are back in stock only if the store says that they can be sold again |
+| **Before** | The order is accepted, and the driver does not have the goods yet |
+| **After** | The order is cancelled with a reason, and the driver too. The goods are back in stock only if the store says that they can be sold again |
 
 **Decided so far**
 - After acceptance only the store can cancel, never the customer.
-- A reason is required.
-- The store says whether the goods can be sold again.
+- It is needed before real orders open.
+- A reason is required, one of those of a rejection (ORD-02).
+- The store must say yes or no: can the goods be sold again? Staff may answer it too, although they cannot correct stock by hand.
+- Once the driver has the goods, nobody can cancel any more.
 - When a later version takes online payment, the customer gets the full amount back.
 
 **Rules:** BR-ORD-09, BR-PAY-03
@@ -227,8 +231,7 @@ No real order arrives until placing orders is on. Until then ORD-01 to ORD-03 ca
 **Acceptance criteria**
 1. Given an accepted order for 2 bags, when the store cancels it and marks the goods as good to sell, then 2 bags are back in stock.
 2. Given the same order, when the goods are marked as not good to sell, then the stock is unchanged.
+3. Given an order the driver has picked up, then it cannot be cancelled.
 
 **Open points**
-- Is this needed already at launch? (open question 94)
-- Until which step may the store cancel: also when the driver has the goods?
-- Which reasons can be chosen, and which roles may do it?
+- The page and its texts are not designed.
