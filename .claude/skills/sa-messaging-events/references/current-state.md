@@ -28,6 +28,6 @@ open-question number is not yet in `architecture/open-questions.md`.
 - Kafka DLT topics have no alerting and no replay tool (open questions 17, 40); no DLQ on SQS.
 - All outboxes are always empty (cart-service's connector `cart-outbox-cdc` must be registered in each environment before the first row, because a row written before the slot exists is never published; while its checkout is off no new checkout writes one): a lost or recreated replication slot loses the gap's events for good (no resync tool, open question 40; runbooks in `development` `docs/connectors.md`). Never delete a topic while Kafka Connect runs: a row sent right after it can be lost while the task stays `RUNNING` (seen once in a test, same file).
 - The stock commands are produced by order-service's outbox (`order-outbox-cdc`); a command in a DLT gets no reply (the reserve times out, a confirm or release is re-sent with an alert).
-- `ProductCreatedEvent` DTO duplicated in producer and consumer; no Schema Registry subject although Schema Registry runs locally.
+- `ProductCreatedEvent` DTO duplicated in producer and consumer; no Schema Registry subject: nothing uses Schema Registry, and locally it starts only when named.
 - Consumer group name `product-consumer` is generic.
 - Working example of the failure classes of rule 5: inventory-service `KafkaErrorHandlingConfig` (`setBackOffFunction` for connection failures).
