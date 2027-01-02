@@ -37,7 +37,7 @@ Only the gateway is meant for the outside. The services, and every actuator port
 2. `terraform apply` in `docker/infra/local` creates the bucket, the queue and the schedule. LocalStack forgets them at every restart.
 3. The first time only, in this order (`docs/connectors.md`, *Secrets* and *First setup*): fill in the connectors' secrets file; create the topics; start stores-, inventory-, order- and cart-service once, so that they create their tables; then the publications and
    the connectors.
-4. `./apps.sh up` builds and starts the seven services as containers, or start one of them from the IDE. All seven together need 10 GB of memory for Docker.
+4. `./apps.sh up` builds and starts the seven services as containers, or start one of them from the IDE. All seven together need 8 GB of memory for Docker.
 5. `npm run dev` in `oms-web`.
 
 **A service with a database changes it itself** at its start (Flyway). A script that has run is never edited; a change is a new script.
