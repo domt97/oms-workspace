@@ -7,7 +7,7 @@ open-question number is not yet in `architecture/open-questions.md`.
 ## OMS today (verified in code)
 **Local infrastructure** (`development/docker/docker-compose.yml`)
 - LocalStack 3.8.1 with `SERVICES=s3,dynamodb,sqs,events`; newer images are not free (open question 76). DynamoDB is still started but **no service uses it** since merchants moved to Postgres (ADR 0003); do not add a dependency on it without a decision.
-- Kafka 7.3.0 + ZooKeeper, Schema Registry, Kafka Connect (Debezium) on `:9084`, kafka-ui.
+- Kafka 7.3.0 + ZooKeeper, Kafka Connect (Debezium) on `:9084`. Kafka UI and Schema Registry start only when named (Compose profile `tools`).
 - Postgres 16 with `wal_level=logical`.
 - Redis 7: auth-service (sign-in counters) and oms-gateway (sessions, limits).
 - Keycloak 26.8.2 on `127.0.0.1:8180`, realm `oms` (ADR 0008): auth-service calls it for sign-in and accounts, oms-gateway, order-service and cart-service fetch service tokens, and the services check tokens with its keys.

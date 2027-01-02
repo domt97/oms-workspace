@@ -22,8 +22,9 @@ inventory-, order- and cart-service in Docker need the Kafka container.
 | cart-service | 8108 | 9108 | `cart` | Postgres, Keycloak, Kafka, stores-, inventory- and order-service |
 | Postgres | 5432 | | all five | |
 | Kafka | 9092 | | | Zookeeper |
-| Schema Registry | 9085 | | | Kafka |
-| Kafka Connect with Debezium | 9084 | | | Kafka, Postgres, Schema Registry |
+| Kafka Connect with Debezium | 9084 | | | Kafka, Postgres |
+| Kafka UI (only when named) | 8080 | | | Kafka, Kafka Connect |
+| Schema Registry (only when named; nothing uses it) | 9085 | | | Kafka |
 | Keycloak | 8180 | | its own file | |
 | Redis | 6379 | | | |
 | LocalStack (S3, SQS, EventBridge) | 4566 | | | |
@@ -68,7 +69,7 @@ There are also small timers that are no business jobs: auth-service and the gate
 - **Numbers:** `/actuator/metrics` on the same port, for example `order.saga.…` and `cart.checkout.oldest.seconds`. **Nobody collects them, and nothing raises an alarm** (open question 70).
 - **Logs:** plain text on the console. Each line starts with the request id, and the same id goes through all services and messages: search for it to follow one click. The rules for the ids: [system-overview.md](../system-overview.md#logging-mdc).
 - **The services do not log** passwords, tokens, names, addresses, phone numbers, notes or what a customer buys. The database server's own log can still hold some of it (open question 71).
-- **Messages:** Kafka UI on 8080 shows the topics; the connectors must be `RUNNING` (`docs/connectors.md`). A message in a `.DLT` topic needs a person ([messages.md](messages.md#when-a-message-does-not-work)).
+- **Messages:** Kafka UI on 8080 shows the topics, after `docker compose up -d kafka-ui` in `development/docker`; the connectors must be `RUNNING` (`docs/connectors.md`). A message in a `.DLT` topic needs a person ([messages.md](messages.md#when-a-message-does-not-work)).
 
 ## Database connections
 
