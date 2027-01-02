@@ -186,6 +186,7 @@ Stock is counted for each option of a product in each store. Three numbers belon
 | The store rejects, or does not answer in time | The pieces go back into the stock |
 | The order is not finished within 15 minutes | The hold ends by itself and the pieces are free again |
 | The option is taken off sale while pieces are held | The hold stays until the order is finished |
+| The store cancels after accepting | Not built. Decided: the pieces go back only if the store says that they can be sold again ([ORD-05](store-orders.md)) |
 | The delivery fails | Not built. Decided: the pieces do not go back by themselves; an owner or manager enters what comes back ([DLV-03](delivery-and-cash.md)) |
 
 **Rules:** BR-INV-02 to 05, BR-INV-07 to 09, BR-INV-11, BR-ORD-09, BR-ORD-14

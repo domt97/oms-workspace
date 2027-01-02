@@ -41,12 +41,12 @@
     },
     "restock": {
       "type": "boolean",
-      "description": "true when the goods can be sold again. order-service sets true itself whenever the store never touched the goods: checkout reject, reserve timeout, stock not confirmed, a store reject or the accept deadline (both before ACCEPTED) and, later, a customer cancel before ACCEPTED. A cancel after ACCEPTED carries the store's choice."
+      "description": "true when the goods can be sold again. order-service sets true itself whenever the store never touched the goods: checkout reject, reserve timeout, stock not confirmed, a store reject, the accept deadline or a customer cancel (all before ACCEPTED). The store's cancel after ACCEPTED carries the store's choice; a failed delivery carries false."
     },
     "reason": {
       "type": "string",
       "maxLength": 50,
-      "description": "Free code for logs and movements. Sent today: CHECKOUT_REJECTED, RESERVE_TIMEOUT, STOCK_NOT_CONFIRMED, STORE_REJECTED, ACCEPT_TIMEOUT; later e.g. CUSTOMER_CANCELLED, PAYMENT_TIMEOUT."
+      "description": "Free code for logs and movements. Sent today: CHECKOUT_REJECTED, RESERVE_TIMEOUT, STOCK_NOT_CONFIRMED, STORE_REJECTED, ACCEPT_TIMEOUT, CUSTOMER_CANCELLED. Planned: STORE_CANCELLED, DELIVERY_FAILED; later e.g. PAYMENT_TIMEOUT."
     }
   }
 }
