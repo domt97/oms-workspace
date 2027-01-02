@@ -51,7 +51,7 @@ The descriptions below say how the real checkout works.
 | The cart cannot be read | "Could not load your cart." with "Try again" |
 | The phone number is not valid | "Enter a phone number, e.g. 0901 234 567, or with the country code: +84…" Nothing can be ordered |
 | The name or street is empty, or no province is chosen | "Enter your name.", "Enter the house number and street." or "Choose the province or city." The texts come when the field is left, or when "Place order" is pressed |
-| "Place order" is pressed with such a field | "Please check the marked fields." The cursor goes to the first one. Nothing is ordered |
+| "Place order" is pressed with such a field | "Please check the marked fields." The cursor goes to the first one. Nothing is ordered. The text goes away when every field is right |
 | A field is too long | "Use at most 255 characters." |
 | Some prices or stock cannot be read | "Some prices or stock could not be checked right now. They are checked again before you order." with "Try again" |
 | An order of this cart is being placed, or its result is new | The page shows that instead of the form (CHK-04) |
@@ -152,6 +152,7 @@ to two drivers.
 |---|---|
 | A store closed, or an item sold out, since the page was opened | "Some items cannot be ordered right now. Nothing was ordered." The items are shown with the problem |
 | A price changed since the page was opened | "A price changed. Nothing was ordered: check the new total, then order again." The new prices are shown |
+| Some prices could not be read when the page was opened, and can be read now | "Some prices could not be checked before. Nothing was ordered: check the total, then order again." All prices are shown |
 | A price cannot be read now | "The prices cannot be checked right now. Nothing was ordered. Try again in a moment." |
 | The cart was changed on another device | "Your cart changed meanwhile. Nothing was ordered: check it here, then order again." |
 | One store or item fails the checks | Nothing is ordered, also not at the other stores. The reasons are shown (CHK-04), and the cart is open again |
@@ -160,6 +161,7 @@ to two drivers.
 | No clear answer | "We are checking whether your order was placed…" The form stays closed meanwhile. Then the result is shown. When there is no order 10 seconds later: "We found no order so far. You can order again: it counts once." |
 | The connection is lost after the press | The order goes on. The customer finds the result later |
 | A price changes in the last second, after the check | The order is placed with the new price |
+| The request is refused for any other reason; should not happen | "Your order could not be placed. Please check your details and your cart." |
 | Placing orders is not open, but the fees are shown | "Ordering is not open yet. Nothing was ordered." |
 | The sign-in ended | The sign-in form covers the page; what was typed stays. "You were not signed in any more. Nothing was ordered. Try again." |
 | Another person signed in in the same browser | "Someone else has signed in in this browser. Nothing was ordered. Reload the page." |
@@ -192,10 +194,10 @@ to two drivers.
 
 **Main flow**
 1. While the order is being placed, the page says "We are placing your order. This usually takes a few seconds." and asks again by itself.
-2. When it is placed: "Your order was placed. The shop answers within 5 minutes. You pay in cash when it is delivered.", or "Your 2 orders were placed, one per shop. …", with each store and its order number, which opens the order (MYO-02).
+2. When it is placed: "Your order was placed. The shop answers within 5 minutes. You pay in cash when it is delivered.", or "Your 2 orders were placed, one per shop. …", with each store and its order number, which opens the order (MYO-02). These texts are for an order placed a moment ago; about 4 minutes later, and for an order that may be older, the text is "Your last order was placed. “My orders” shows what became of it." For several orders: "Your last orders were placed. “My orders” shows what became of them."
 3. Each store gets its order as soon as its stock is finally confirmed.
 
-**When it is refused:** "Your last try was not placed." with the reasons per store or item, above the form. The address is still there, the cart is open again, and new fees are asked for before the next try.
+**When it is refused:** "Your last try was not placed." with the reasons per store or item, above the form. The address is still there, the cart is open again, and new fees are asked for before the next try. While the page stays open, the refusal is not shown again once the page has said something newer, for example that a price changed.
 
 | Reason | Text, after the store's and the item's name | What the customer can do |
 |---|---|---|
@@ -216,7 +218,7 @@ to two drivers.
 | Case | What happens |
 |---|---|
 | The result cannot be read now | "No answer right now. Please do not order a second time." with "Check again" |
-| The customer comes back later | A refusal is shown until the cart is changed; a placed order until something new is in the cart: "Your last order was placed. “My orders” shows what became of it." |
+| The customer comes back later | A refusal is shown until the cart is changed; a placed order until something new is in the cart, with the text for an older order |
 | The result takes long | The page keeps asking. After 2 minutes it says "It takes longer than usual." and that the customer can leave; the order will be in "My orders" once it is placed. If the order never arrived, it is refused after about 11 minutes, or later while the order system cannot be reached, and the cart opens again. It never opens before the result is certain |
 | The stock of a placed order cannot be confirmed after all | This one order is cancelled and the customer is told that its items are no longer reserved: the order says so ([MYO-02](customer-orders.md)) |
 | A reason the page does not know | The last text of the table above |
